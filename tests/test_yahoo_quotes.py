@@ -1,10 +1,10 @@
 import unittest
 from datetime import date
-
+from unittest.mock import patch
 from pandas import DataFrame, DatetimeIndex
 
 from src.catalog import Instrument
-from src.yahoo_quotes import convert_history
+from src.yahoo_quotes import convert_history, download_history
 
 
 class TestConvertHistory(unittest.TestCase):
@@ -45,3 +45,47 @@ class TestConvertHistory(unittest.TestCase):
         self.assertEqual(second.trading_date, date(2026, 10, 20))
         self.assertEqual(second.close_price, 108.0)
         self.assertIsNone(second.volume)
+
+class TestDownloadHistory(unittest.TestCase):
+    def setUp(self):
+        self.instrument = Instrument(
+            instrument_id = "DEMO-A",
+            company_id = "DEMO",
+            company_name= "Empresa de ejemplo",
+            share_class = "A",
+            panel = "General",
+            source_symbol = "DEMO-A.BA",
+        )
+
+        self.start = date(2026, 10, 19)
+        self.end = date(2026, 10, 24)
+
+    def test_returns_history_and_metadata(self):
+        expect_history = DataFrame({"Close": [100.0]})
+        expect_metadata = {"symbol": "DEMO-A.BA", "currency": "ARS"}
+
+        with patch("src.yahoo_quotes.yf.Ticker") as ticker:
+            stock = ticker.return_value
+            stock.history.return_value = expect_history
+            stock.get_history_metadata.return_value  = expect_metadata
+
+            history, metadata = download_history(self.instrument, self.start, self.end)
+
+        self.assertIs(history, expect_history)
+        self.assertIs(metadata, expect_metadata)
+
+        def test_rejects_wrong_symbol_or_currency(self):
+            invalid_metadata = (
+                {"symbol": "OTHER.BA", "currency": "ARS"},
+                {"symbol": "DEMO-B.BA", "currency": "USD"},
+                {"symbol": "DEMO-A.BA"},
+            )
+
+            for metadata in invalid_metadata:
+                with self.subTest(metadata = metadata):
+                    with patch("src.yahoo_quotes.yf.Ticker") as ticker:
+                        stock = ticker.return_value
+                        stock.history.return_value = DataFrame()
+
+                        with self.assertRaisesRegex(ValueError, "no devolvió cotizaciones"):
+                            download_history(self.instrument, self.start, self.end)
