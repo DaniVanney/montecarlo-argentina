@@ -74,18 +74,30 @@ class TestDownloadHistory(unittest.TestCase):
         self.assertIs(history, expect_history)
         self.assertIs(metadata, expect_metadata)
 
-        def test_rejects_wrong_symbol_or_currency(self):
-            invalid_metadata = (
-                {"symbol": "OTHER.BA", "currency": "ARS"},
-                {"symbol": "DEMO-B.BA", "currency": "USD"},
-                {"symbol": "DEMO-A.BA"},
-            )
+        # Comprobamos que la descarga solicite cotizaciones diarias.
+        self.assertEqual(stock.history.call_args.kwargs["interval"], "1d")
 
-            for metadata in invalid_metadata:
-                with self.subTest(metadata = metadata):
-                    with patch("src.yahoo_quotes.yf.Ticker") as ticker:
-                        stock = ticker.return_value
-                        stock.history.return_value = DataFrame()
+    def test_rejects_wrong_symbol_or_currency(self):
+        invalid_metadata = (
+            {"symbol": "OTHER.BA", "currency": "ARS"},
+            {"symbol": "DEMO-A.BA", "currency": "USD"},
+            {"symbol": "DEMO-A.BA"},
+        )
 
-                        with self.assertRaisesRegex(ValueError, "no devolvió cotizaciones"):
-                            download_history(self.instrument, self.start, self.end)
+        for metadata in invalid_metadata:
+            with self.subTest(metadata=metadata):
+                with patch("src.yahoo_quotes.yf.Ticker") as ticker:
+                    stock = ticker.return_value
+                    stock.history.return_value = DataFrame({"Close": [100.0]})
+                    stock.get_history_metadata.return_value = metadata
+
+                    with self.assertRaises(ValueError):
+                        download_history(self.instrument, self.start, self.end)
+
+    def test_rejects_empty_history(self):
+        with patch("src.yahoo_quotes.yf.Ticker") as ticker:
+            stock = ticker.return_value
+            stock.history.return_value = DataFrame()
+
+            with self.assertRaisesRegex(ValueError, "no devolvió cotizaciones"):
+                download_history(self.instrument, self.start, self.end)

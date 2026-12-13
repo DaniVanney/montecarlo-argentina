@@ -39,13 +39,13 @@ def convert_history(
     check_duplicate_quotes(result)
     return result
 
-def download_history(instrument: Instrument, start:date, end: date,) -> tuple[Dataframe, dict]:
+def download_history(instrument: Instrument, start:date, end: date,) -> tuple[DataFrame, dict]:
     """ Descarga cotizaciones diarias y comnprueba su símbolo y moneda"""
     if instrument.source_symbol is None:
         raise ValueError("El instrumento tiene el símbolo de  la fuente pendiente")
 
     if type(start) is not date or type(end) is not date:
-        raise TypeError("El instrumento tiene el símbolo de la fuente pendiente.")
+        raise TypeError("Las fechas de descarga deben ser fechas sin hora.")
 
     if start >= end:
         raise ValueError("La fecha de descarga debe ser anterior  a la fecha final")
@@ -55,7 +55,7 @@ def download_history(instrument: Instrument, start:date, end: date,) -> tuple[Da
     # Conservamos los eventos y las filas con datos faltantes para revisarlos.
     history = stock.history(start= start.isoformat(),
                             end = end.isoformat(),
-                            interval = "id",
+                            interval = "1d",
                             auto_adjust=False,
                             back_adjust= False,
                             repair= False,
