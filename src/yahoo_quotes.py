@@ -4,6 +4,7 @@ import yfinance as yf
 
 from src.catalog import Instrument
 from src.market_data import DailyQuote, check_duplicate_quotes
+from src.corporate_actions import CorporateAction
 
 
 def convert_history(
@@ -75,3 +76,28 @@ def download_history(instrument: Instrument, start:date, end: date,) -> tuple[Da
         raise ValueError("La fuente debe informar precios en pesos argentinos (ARS)")
 
     return history, metadata
+
+def extract_corporate_actions(history: DataFrame, instrument: Instrument,) -> tuple[CorporateAction,...]:
+    """Extrae los dividendos y desdoblamientos informados por Yahoo Finances"""
+    columns = ["Dividends", "Stock Splits"]
+    events = []
+
+    for day, dividend, split_ratio, in history[columns].itertuples(name=None):
+        #Un dato faltante no nos permite confirmar si hubo un evento
+        if isna(dividend) or isna(split_ratio):
+            raise ValueError(f"Faltan datos de eventos corporativos para el {day.date()}.")
+
+        #Yahoo utiliza cero cuando no informa un evento en esa fecha.
+        if dividend ==0 and split_ratio ==0:
+            continue
+
+        event = CorporateAction(
+            instrument_id= instrument.instrument_id,
+            event_date = day.date(),
+            dividend = dividend if dividend != 0 else None,
+            split_ratio = split_ratio if split_ratio != 0 else None,
+        )
+
+        events.append(event)
+
+    return tuple(events)

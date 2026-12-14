@@ -4,7 +4,8 @@ from unittest.mock import patch
 from pandas import DataFrame, DatetimeIndex
 
 from src.catalog import Instrument
-from src.yahoo_quotes import convert_history, download_history
+from src.corporate_actions import CorporateAction
+from src.yahoo_quotes import (convert_history, download_history, extract_corporate_actions,)
 
 
 class TestConvertHistory(unittest.TestCase):
@@ -101,3 +102,50 @@ class TestDownloadHistory(unittest.TestCase):
 
             with self.assertRaisesRegex(ValueError, "no devolvió cotizaciones"):
                 download_history(self.instrument, self.start, self.end)
+class TestExtractCorporateActions(unittest.TestCase):
+    """Comprueba la extracción de dividendos y desdoblamientos."""
+
+    def setUp(self):
+        self.instrument = Instrument(
+            instrument_id="DEMO-A",
+            company_id="DEMO",
+            company_name="Empresa de ejemplo",
+            share_class="A",
+            panel="General",
+            source_symbol="DEMO-A.BA",
+        )
+
+        self.dates = DatetimeIndex(
+            ["2026-05-04", "2026-05-05", "2026-05-06", "2026-05-07"],
+            tz="America/Argentina/Buenos_Aires",
+        )
+
+    def test_extracts_reported_events(self):
+        # Incluimos un día sin eventos y otro con ambos eventos.
+        history = DataFrame(
+            {
+                "Dividends": [0.0, 93.38, 0.0, 15.0],
+                "Stock Splits": [0.0, 0.0, 2.0, 3.0],
+            },
+            index=self.dates,
+        )
+
+        events = extract_corporate_actions(history, self.instrument)
+
+        expected_events = (
+            CorporateAction("DEMO-A", date(2026, 5, 5), dividend=93.38),
+            CorporateAction("DEMO-A", date(2026, 5, 6), split_ratio=2.0),
+            CorporateAction("DEMO-A", date(2026, 5, 7), dividend=15.0, split_ratio=3.0),
+        )
+
+        self.assertEqual(events, expected_events)
+
+
+    def test_rejects_missing_event_data(self):
+        #Comprobamos qué ocurre cuando falta alguno de los dos datos.
+        for dividend, split_ratio in ( (None, 0.0), (0.0, None), (None, None),):
+            with self.subTest(dividend = dividend, split_ratio = split_ratio):
+                history = DataFrame({"Dividends": [dividend], "Stock Splits": [split_ratio], }, index= self.dates[:1],)
+
+                with self.assertRaisesRegex(ValueError, "Faltan datos"):
+                    extract_corporate_actions(history, self.instrument)
