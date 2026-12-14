@@ -3,7 +3,7 @@ from datetime import date
 import yfinance as yf
 
 from src.catalog import Instrument
-from src.market_data import DailyQuote, check_duplicate_quotes
+from src.market_data import (DailyQuote,check_duplicate_quotes,check_quote_order)
 from src.corporate_actions import CorporateAction
 
 
@@ -37,7 +37,10 @@ def convert_history(
         quotes.append(quote)
 
     result = tuple(quotes)
+    #Antes de devolver el historial, comprobamos que las fechas estén ordenadas y que ninguna ctización esté repetida
     check_duplicate_quotes(result)
+    check_quote_order(result)
+
     return result
 
 def download_history(instrument: Instrument, start:date, end: date,) -> tuple[DataFrame, dict]:

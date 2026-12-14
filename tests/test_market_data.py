@@ -2,7 +2,7 @@ import unittest
 from datetime import date, datetime
 from dataclasses import replace
 
-from src.market_data import DailyQuote, check_duplicate_quotes
+from src.market_data import DailyQuote, check_duplicate_quotes, check_quote_order
 
 class TestDailyQuote(unittest.TestCase):
     """Comprueba la coherencia de los precios de una cotización diaria """
@@ -152,3 +152,22 @@ class TestDailyQuote(unittest.TestCase):
                 #El duplicado también debe detectase si hay otra fila en el medio
                 with self.assertRaises(ValueError):
                     check_duplicate_quotes((quote, other_instrument, duplicate))
+
+    def test_accepts_chronological_order_by_instrument(self):
+        quote = self.make_quote_with_volume(1000)
+
+        other_instrument = replace(quote, instrument_id = "DEMO-B", trading_date= date(2026, 10, 19),)
+
+        next_day = replace(quote, trading_date = date(2026, 10, 21))
+
+        #Las fechas de cada acción mantienen su propio orden
+        check_quote_order((quote, other_instrument, next_day))
+
+    def test_rejects_out_of_order_quotes(self):
+        quote = self.make_quote_with_volume(1000)
+        other_instrument = replace(quote, instrument_id ="DEMO-B")
+        previous_day = replace(quote, trading_date = date(2026, 10, 19))
+
+        #El retroceso debe detectase aunque haya otra acción en el medio
+        with self.assertRaisesRegex(ValueError, "fuera de orden"):
+            check_quote_order((quote, other_instrument, previous_day))

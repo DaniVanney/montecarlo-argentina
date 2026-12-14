@@ -72,3 +72,21 @@ def check_duplicate_quotes(quotes: tuple[DailyQuote,...]) -> None:
         if key in seen:
             raise ValueError(f"Cotización duplicado para {quote.instrument_id}" f"el {quote.trading_date}")
         seen.add(key)
+
+def check_quote_order(quotes: tuple[DailyQuote,...]) -> None:
+    """Comprueba el orden cronológico de las cotizaciiones de cada instrumento"""
+
+    last_dates={}
+
+    for quote in quotes:
+        #Cada acción puede tener un historial de fechas diferente
+        previous_date = last_dates.get(quote.instrument_id)
+
+        if previous_date is not None and quote.trading_date < previous_date:
+            raise ValueError(
+                f"Las cotizaciones de {quote.instrument_id} están fuera de orden."
+                f"La fecha {quote.trading_date} aparece después de {previous_date}."
+            )
+
+        #Guardamos la fecha para compararla con la próxima cotización
+        last_dates[quote.instrument_id] = quote.trading_date

@@ -47,6 +47,37 @@ class TestConvertHistory(unittest.TestCase):
         self.assertEqual(second.close_price, 108.0)
         self.assertIsNone(second.volume)
 
+
+    def test_rejects_out_of_order_history(self):
+        instrument = Instrument(
+            instrument_id = "DEMO-A",
+            company_id = "DEMO",
+            company_name = "Empresa de ejemplo",
+            share_class = "A",
+            panel="General",
+            source_symbol = "DEMO-A.BA",
+        )
+
+        # Colocamos la cotización más reciente en la primera fila.
+        dates = DatetimeIndex(
+            ["2026-10-20", "2026-10-19"],
+            tz="America/Argentina/Buenos_Aires",
+        )
+
+        history = DataFrame(
+            {
+                "Open": [100.0, 104.0],
+                "High": [110.0, 112.0],
+                "Low": [95.0, 101.0],
+                "Close": [104.0, 108.0],
+                "Volume": [1000, 1200],
+            },
+            index = dates,
+        )
+
+        with self.assertRaisesRegex(ValueError, "fuera de orden"):
+            convert_history(history, instrument, currency="ARS")
+
 class TestDownloadHistory(unittest.TestCase):
     def setUp(self):
         self.instrument = Instrument(
