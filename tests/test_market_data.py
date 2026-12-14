@@ -120,7 +120,7 @@ class TestDailyQuote(unittest.TestCase):
         for value in ("2026-10-20", datetime(2026, 10,20,12,0)):
             with self.subTest(value=value):
                 with self.assertRaises(TypeError):
-                    replace(quote, trading=value)
+                    replace(quote, trading_date=value)
 
     def test_rejects_invalid_currency(self):
         quote = self.make_quote_with_volume(1000)
