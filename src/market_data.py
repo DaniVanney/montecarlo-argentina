@@ -90,3 +90,15 @@ def check_quote_order(quotes: tuple[DailyQuote,...]) -> None:
 
         #Guardamos la fecha para compararla con la próxima cotización
         last_dates[quote.instrument_id] = quote.trading_date
+
+def find_missing_dates(
+        expected_dates: set[date],
+        quote_dates: set[date],
+) -> tuple[date,...]:
+    """Identifica las fechas de negociación que faltan en el historial"""
+
+    #Comprobamos las ruedas previstas con las cotizaciones en el historial
+    missing_dates = expected_dates - quote_dates
+
+    #Devolvemos  las hechas ordenadas para facilitar su revisión
+    return tuple(sorted(missing_dates))

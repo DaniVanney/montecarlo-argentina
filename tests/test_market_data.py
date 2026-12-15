@@ -2,7 +2,7 @@ import unittest
 from datetime import date, datetime
 from dataclasses import replace
 
-from src.market_data import DailyQuote, check_duplicate_quotes, check_quote_order
+from src.market_data import (DailyQuote, check_duplicate_quotes, check_quote_order, find_missing_dates,)
 
 class TestDailyQuote(unittest.TestCase):
     """Comprueba la coherencia de los precios de una cotización diaria """
@@ -180,3 +180,39 @@ class TestDailyQuote(unittest.TestCase):
         #El retroceso debe detectase aunque haya otra acción en el medio
         with self.assertRaisesRegex(ValueError, "fuera de orden"):
             check_quote_order((quote, other_instrument, previous_day))
+
+class TestMissingDates(unittest.TestCase):
+    """Comprueba la detección de cotización faltantes"""
+
+    def setUp(self):
+        #Simulamos tres ruedas consecutivas de negociación
+        self.expected_dates = {
+            date(2026, 10, 19),
+            date(2026, 10, 20),
+            date(2026, 10, 21),
+        }
+
+    def test_accepts_complete_history(self):
+        quote_dates = self.expected_dates.copy()
+        missing_dates = find_missing_dates(self.expected_dates, quote_dates)
+        self.assertEqual(missing_dates, ())
+
+    def test_finds_missing_dates(self):
+        quote_dates = {
+            date(2026, 10, 19),
+            date(2026, 10, 21),
+        }
+
+        missing_dates = find_missing_dates(self.expected_dates, quote_dates)
+        self.assertEqual(missing_dates, (date(2026, 10, 20),))
+
+    def test_returns_missing_dates_in_order(self):
+        quote_dates = {date(2026, 10, 20)}
+        missing_dates = find_missing_dates(self.expected_dates, quote_dates)
+
+        self.assertEqual(missing_dates, (date(2026, 10, 19), date(2026, 10, 21)),)
+
+    def test_finds_all_dates_when_history_is_empty(self):
+        #Si no recibimos cotizaciones, faltan todas las fechas previstas
+        missing_dates = find_missing_dates(self.expected_dates, set())
+        self.assertEqual(missing_dates, tuple(sorted(self.expected_dates)))
