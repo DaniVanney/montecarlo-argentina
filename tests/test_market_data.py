@@ -1,8 +1,10 @@
 import unittest
 from datetime import date, datetime
 from dataclasses import replace
+from pathlib import Path
 
-from src.market_data import (DailyQuote, check_duplicate_quotes, check_quote_order, find_missing_dates,)
+from src.market_data import (DailyQuote, check_duplicate_quotes, check_quote_order, find_missing_dates, find_missing_quotes)
+from src.trading_calendar_io import load_trading_calendar
 
 class TestDailyQuote(unittest.TestCase):
     """Comprueba la coherencia de los precios de una cotización diaria """
@@ -216,3 +218,56 @@ class TestMissingDates(unittest.TestCase):
         #Si no recibimos cotizaciones, faltan todas las fechas previstas
         missing_dates = find_missing_dates(self.expected_dates, set())
         self.assertEqual(missing_dates, tuple(sorted(self.expected_dates)))
+
+class TestMissingQuotes(unittest.TestCase):
+    """Comprueba las cotizaciones recibidas contra el calendario bursátil"""
+
+    def setUp(self):
+        path = Path(__file__).parent / "fixtures" / "trading_calendar_example.json"
+
+        self.calendar = load_trading_calendar(path)
+        self.quote = DailyQuote(instrument_id="DEMO-A",
+                                trading_date = date(2026, 10, 19),
+                                currency= "ARS",
+                                open_price = 100.0,
+                                high_price = 110.0,
+                                low_price =95.0,
+                                close_price= 108.0,
+                                volume = 1000,)
+
+    def test_accepts_complete_history(self):
+        #Creamos una cotización para cada rueda prevista
+        quotes = tuple(
+            replace(self.quote, trading_date = day)
+            for day in self.calendar.trading_dates
+        )
+
+        missing = find_missing_quotes(quotes, 
+                                      self.calendar,
+                                      "DEMO-A",
+                                      date(2026, 10, 19),
+                                      date(2026, 10, 24),)
+        self.assertEqual(missing, ())
+
+
+    def test_finds_missing_quote_for_instrument(self):
+        # DEMO-B tiene una cotización para el día en que falta la de DEMO-A.
+        quotes = (
+            self.quote,
+            replace(
+                self.quote,
+                instrument_id="DEMO-B",
+                trading_date=date(2026, 10, 20),
+            ),
+            replace(self.quote, trading_date=date(2026, 10, 21)),
+        )
+
+        missing = find_missing_quotes(
+            quotes,
+            self.calendar,
+            "DEMO-A",
+            date(2026, 10, 19),
+            date(2026, 10, 22),
+        )
+
+        self.assertEqual(missing, (date(2026, 10, 20),))

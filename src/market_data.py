@@ -2,6 +2,8 @@ from dataclasses import dataclass
 from datetime import date
 from math import isfinite
 
+from src.trading_calendar import TradingCalendar
+
 @dataclass(frozen=True)
 class DailyQuote:
     """Representa los precios y el volumen de una acción en una fecha"""
@@ -102,3 +104,32 @@ def find_missing_dates(
 
     #Devolvemos  las hechas ordenadas para facilitar su revisión
     return tuple(sorted(missing_dates))
+
+def find_missing_quotes (
+        quotes:tuple[DailyQuote, ...],
+        calendar : TradingCalendar,
+        instrument_id: str,
+        start_date: date,
+        end_date: date,
+) -> tuple[date, ...]:
+    """Identifica las ruedas sincotización para una acción y un período"""
+
+    if start_date >= end_date:
+        raise ValueError("La fecha inicial debe ser anterior a la fecha final")
+
+    #Comprobamos que el calendario cubra todo el período solicitado
+    if start_date < calendar.start_date or end_date > calendar.end_date:
+        raise ValueError("El calendario no cubre todo el período solicitado.")
+
+    expected_dates = { 
+        day for day in calendar.trading_dates
+        if start_date <= day < end_date
+    }
+
+    #Solo nos interesan las cotizaciones del instrumento consultado
+
+    quote_dates = {
+        quote.trading_date for quote in quotes
+        if quote.instrument_id == instrument_id and start_date <= quote.trading_date < end_date
+    }
+    return find_missing_dates(expected_dates, quote_dates)
