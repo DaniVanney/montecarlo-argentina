@@ -174,3 +174,14 @@ def find_repeated_closes(quotes: tuple[DailyQuote, ...], )-> tuple[DailyQuote, .
         #Conservamos el cierre actual para la siguiente comparación
         last_closes[quote.instrument_id] = quote.close_price
     return tuple(repeated_quotes)
+
+
+def find_flat_quotes( quotes: tuple[DailyQuote, ...],) -> tuple[DailyQuote, ...]:
+    """Identifica las jornadas sin variación de precios durante la rueda"""
+    flat_quotes=[]
+    for quote in quotes:
+        #Si el máximo y el mínimo coinciden, todos los precios son iguales
+        if quote.high_price == quote.low_price:
+            flat_quotes.append(quote)
+
+    return tuple(flat_quotes)

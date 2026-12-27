@@ -3,7 +3,7 @@ from datetime import date, datetime
 from dataclasses import replace
 from pathlib import Path
 
-from src.market_data import (DailyQuote, check_duplicate_quotes, check_quote_order, find_missing_dates, find_missing_quotes, find_zero_volume_quotes, find_unknown_volume_quotes, find_repeated_closes)
+from src.market_data import (DailyQuote, check_duplicate_quotes, check_quote_order, find_missing_dates, find_missing_quotes, find_zero_volume_quotes, find_unknown_volume_quotes, find_repeated_closes, find_flat_quotes,)
 from src.trading_calendar_io import load_trading_calendar
 
 class TestDailyQuote(unittest.TestCase):
@@ -171,6 +171,35 @@ class TestDailyQuote(unittest.TestCase):
         first = self.make_quote_with_volume(1000)
         second = replace(first, trading_date = date(2026, 10, 21), close_price = 105.0)
         result = find_repeated_closes((first, second))
+        self.assertEqual(result, ())
+
+    def test_finds_flat_quotes(self):
+        first = self.make_quote_with_volume(1000)
+        #Simulamos una rueda en la que todas las operaciones tuvieron el mismo precio
+        second = replace(
+            first,
+            trading_date = date(2026, 10, 21),
+            open_price = 105.0,
+            high_price = 105.0,
+            low_price = 105.0,
+            close_price = 105.0,
+        )
+        third= replace(second, trading_date = date(2026, 10, 22), volume =0)
+        fourth = replace(second, trading_date = date(2026, 10, 23), volume = None)
+        result = find_flat_quotes((first, second, third, fourth))
+        self.assertEqual(result, (second, third, fourth))
+
+    def test_ignores_quotes_with_intraday_variation(self):
+        quote = self.make_quote_with_volume(1000)
+
+        #La apertura y el cierre coinciden, pero el precio varió durante la rueda
+        quote = replace(quote, close_price= 100.0)
+        result = find_flat_quotes((quote,))
+
+        self.assertEqual(result, ())
+
+    def test_accepts_empty_history_for_flat_quotes(self):
+        result = find_flat_quotes(())
         self.assertEqual(result, ())
 
 
