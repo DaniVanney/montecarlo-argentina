@@ -155,3 +155,22 @@ def find_unknown_volume_quotes(quotes: tuple[DailyQuote, ...],) -> tuple[DailyQu
         if quote.volume is None:
             unknown_volume_quotes.append(quote)
     return tuple(unknown_volume_quotes)
+
+
+def find_repeated_closes(quotes: tuple[DailyQuote, ...], )-> tuple[DailyQuote, ...]:
+    """Identifica las cotizaciones que repiten el cierre anterior de cada acción"""
+    check_duplicate_quotes(quotes)
+    check_quote_order(quotes)
+
+    last_closes={}
+    repeated_quotes=[]
+    for quote in quotes:
+        #Consultamos el último cierre disponible de la misma acción
+        previous_close = last_closes.get(quote.instrument_id)
+
+        if previous_close is not None and quote.close_price == previous_close:
+            repeated_quotes.append(quote)
+
+        #Conservamos el cierre actual para la siguiente comparación
+        last_closes[quote.instrument_id] = quote.close_price
+    return tuple(repeated_quotes)

@@ -3,7 +3,7 @@ from datetime import date, datetime
 from dataclasses import replace
 from pathlib import Path
 
-from src.market_data import (DailyQuote, check_duplicate_quotes, check_quote_order, find_missing_dates, find_missing_quotes, find_zero_volume_quotes, find_unknown_volume_quotes,)
+from src.market_data import (DailyQuote, check_duplicate_quotes, check_quote_order, find_missing_dates, find_missing_quotes, find_zero_volume_quotes, find_unknown_volume_quotes, find_repeated_closes)
 from src.trading_calendar_io import load_trading_calendar
 
 class TestDailyQuote(unittest.TestCase):
@@ -148,6 +148,30 @@ class TestDailyQuote(unittest.TestCase):
     def test_accepts_empty_history_for_unknown_volume(self):
         result = find_unknown_volume_quotes(())
         self.assertEqual(result,())
+
+
+    def test_finds_repeated_closes(self):
+        first= self.make_quote_with_volume(1000)
+        second = replace(first, trading_date = date(2026, 10, 21), volume= 500)
+        third = replace(first, trading_date = date(2026, 10, 22), volume = 0)
+
+        #El cierre puede repetirse independientemente del volumen negociado
+        result = find_repeated_closes((first, second, third))
+        self.assertEqual(result, (second, third))
+
+    def test_compares_closes_by_instrument(self):
+        first = self.make_quote_with_volume(1000)
+        other = replace(first, instrument_id ="DEMO-B", close_price = 105.0)
+        second = replace(first, trading_date = date(2026, 10, 21))
+        #Comparamos cada acción con su propio cierre anterior
+        result =find_repeated_closes((first, other, second))
+        self.assertEqual(result,(second,))
+
+    def test_ignores_different_closes(self):
+        first = self.make_quote_with_volume(1000)
+        second = replace(first, trading_date = date(2026, 10, 21), close_price = 105.0)
+        result = find_repeated_closes((first, second))
+        self.assertEqual(result, ())
 
 
     def test_rejects_invalid_instrument_id(self):
