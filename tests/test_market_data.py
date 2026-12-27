@@ -3,7 +3,7 @@ from datetime import date, datetime
 from dataclasses import replace
 from pathlib import Path
 
-from src.market_data import (DailyQuote, check_duplicate_quotes, check_quote_order, find_missing_dates, find_missing_quotes)
+from src.market_data import (DailyQuote, check_duplicate_quotes, check_quote_order, find_missing_dates, find_missing_quotes, find_zero_volume_quotes,)
 from src.trading_calendar_io import load_trading_calendar
 
 class TestDailyQuote(unittest.TestCase):
@@ -110,6 +110,26 @@ class TestDailyQuote(unittest.TestCase):
     def test_rejects_negative_volume(self):
         with self.assertRaises(ValueError):
             self.make_quote_with_volume(-1)
+
+
+    def test_finds_zero_volume_quotes(self):
+        first = self.make_quote_with_volume(1000)
+        second = replace(first, trading_date = date(2026, 10, 21), volume =0)
+        third = replace(first, trading_date = date(2026, 10, 22), volume =0)
+
+        #Comprobamos que se detecten todas las ruedas con volumen cero
+        result = find_zero_volume_quotes((first, second, third))
+        self.assertEqual(result, (second, third))
+
+    def test_excludes_unknown_volume(self):
+        quote = self.make_quote_with_volume(None)
+        result = find_zero_volume_quotes((quote,))
+
+        self.assertEqual(result, ())
+
+    def test_accepts_empty_history_for_zero_volume(self):
+        result = find_zero_volume_quotes(())
+        self.assertEqual(result, ())
 
 
     def test_rejects_invalid_instrument_id(self):

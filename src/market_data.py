@@ -133,3 +133,14 @@ def find_missing_quotes (
         if quote.instrument_id == instrument_id and start_date <= quote.trading_date < end_date
     }
     return find_missing_dates(expected_dates, quote_dates)
+
+
+def find_zero_volume_quotes(quotes: tuple[DailyQuote,...],) -> tuple[DailyQuote,...]:
+    """Identifica las cotizaciones cuyo volumen informado es cero"""
+    zero_volume_quotes =[]
+
+    for quote in quotes:
+        #Un volumen desconocido debe mantenerse separado del volumen cero
+        if quote.volume ==0:
+            zero_volume_quotes.append(quote)
+    return tuple(zero_volume_quotes)
