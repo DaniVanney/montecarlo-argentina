@@ -271,3 +271,45 @@ class TestMissingQuotes(unittest.TestCase):
         )
 
         self.assertEqual(missing, (date(2026, 10, 20),))
+
+    def test_rejects_invalid_period(self):
+        start_date = date(2026, 10, 20)
+
+        #Probamos fechas iguales y un período con las fechas invertidas
+        for end_date in (date(2026, 10, 20), date(2026, 10, 19)):
+            with self.subTest(end_date =end_date):
+                with self.assertRaisesRegex(ValueError, "anterior"):
+                    find_missing_quotes((self.quote,), self.calendar, "DEMO-A", start_date, end_date,)
+
+    def test_rejects_period_outside_calendar(self):
+        # Consultamos fechas anteriores y posteriores al calendario disponible.
+        periods = (
+            (date(2026, 10, 18), date(2026, 10, 22)),
+            (date(2026, 10, 20), date(2026, 10, 25)),
+        )
+
+        for start_date, end_date in periods:
+            with self.subTest(start_date=start_date, end_date=end_date):
+                with self.assertRaisesRegex(ValueError, "no cubre"):
+                    find_missing_quotes(
+                        (self.quote,),
+                        self.calendar,
+                        "DEMO-A",
+                        start_date,
+                        end_date,
+                    )
+
+    def test_finds_missing_quotes_when_history_is_empty(self):
+        #Solo deben aparecer las ruedas comprendidas en la consulta
+        missing = find_missing_quotes(
+            (),
+            self.calendar,
+            "DEMO-A",
+            date(2026, 10, 20),
+            date(2026, 10, 22),
+        )
+        expected = (
+            date(2026, 10, 20),
+            date(2026, 10, 21)
+        )
+        self.assertEqual(missing, expected)
