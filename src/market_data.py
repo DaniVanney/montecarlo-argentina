@@ -144,3 +144,14 @@ def find_zero_volume_quotes(quotes: tuple[DailyQuote,...],) -> tuple[DailyQuote,
         if quote.volume ==0:
             zero_volume_quotes.append(quote)
     return tuple(zero_volume_quotes)
+
+
+def find_unknown_volume_quotes(quotes: tuple[DailyQuote, ...],) -> tuple[DailyQuote,...]:
+    """Identifica las cotizaciones cuyo volumen se desconoce"""
+    unknown_volume_quotes =[]
+
+    for quote in quotes :
+        #Conservamos estas cotizaciones para revisar la información faltante
+        if quote.volume is None:
+            unknown_volume_quotes.append(quote)
+    return tuple(unknown_volume_quotes)
