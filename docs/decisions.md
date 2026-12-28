@@ -26,6 +26,18 @@ versión 1.0, del 16 de octubre de 2026.
 - Los dividendos y desdoblamientos deberán tratarse sin duplicar ajustes.
 - Las empresas sin datos suficientes permanecerán en el catálogo.
 
+### Detección de movimientos extremos
+
+- Se utilizará el rango intercuartílico (IQR) para identificar
+  variaciones de precio inusuales en cada instrumento.
+- El multiplicador inicial será de 1,5 y podrá configurarse.
+- Los límites se calcularán a partir del primer y tercer cuartil.
+- Se conservarán todas las cotizaciones originales.
+- Los movimientos extremos se identificarán para su revisión,
+  sin eliminarlos ni modificar sus valores automáticamente.
+- El tratamiento de estos movimientos dentro de la simulación
+  permanece pendiente de evaluación.
+
 ### Simulación y evaluación
 
 - Monte Carlo será el método de simulación.
@@ -74,3 +86,9 @@ de ejecución y almacenamiento. No tienen valores aprobados por omisión.
 Las propuestas pendientes no se implementarán como decisiones aprobadas.
 Cada resolución deberá registrarse y reflejarse en una actualización
 de la especificación, conservando la versión anterior.
+
+  ### Versión 1.1
+
+  Se incorpora el rango intercuartílico como herramienta de control
+  de calidad de las variaciones de precio. Se conserva la versión 1.0
+  como referencia de las decisiones originales.
