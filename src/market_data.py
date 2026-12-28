@@ -185,3 +185,18 @@ def find_flat_quotes( quotes: tuple[DailyQuote, ...],) -> tuple[DailyQuote, ...]
             flat_quotes.append(quote)
 
     return tuple(flat_quotes)
+
+def calculate_price_change(previous: DailyQuote, current: DailyQuote,) -> float:
+    """Calcula la variación porcentual entre dos precios de cierre."""
+
+    # Solo podemos comparar cotizaciones de la misma acción.
+    if previous.instrument_id != current.instrument_id:
+        raise ValueError("Las cotizaciones deben pertenecer al mismo instrumento.")
+
+    if previous.trading_date >= current.trading_date:
+        raise ValueError("La cotización anterior debe tener una fecha más antigua.")
+
+    # Expresamos la diferencia respecto del precio de cierre anterior.
+    price_difference = current.close_price - previous.close_price
+
+    return (price_difference / previous.close_price) * 100

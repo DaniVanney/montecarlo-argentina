@@ -3,7 +3,7 @@ from datetime import date, datetime
 from dataclasses import replace
 from pathlib import Path
 
-from src.market_data import (DailyQuote, check_duplicate_quotes, check_quote_order, find_missing_dates, find_missing_quotes, find_zero_volume_quotes, find_unknown_volume_quotes, find_repeated_closes, find_flat_quotes,)
+from src.market_data import (DailyQuote, check_duplicate_quotes, check_quote_order, find_missing_dates, find_missing_quotes, find_zero_volume_quotes, find_unknown_volume_quotes, find_repeated_closes, find_flat_quotes,calculate_price_change,)
 from src.trading_calendar_io import load_trading_calendar
 
 class TestDailyQuote(unittest.TestCase):
@@ -201,6 +201,49 @@ class TestDailyQuote(unittest.TestCase):
     def test_accepts_empty_history_for_flat_quotes(self):
         result = find_flat_quotes(())
         self.assertEqual(result, ())
+
+    def test_calculates_price_change(self):
+        previous = self.make_quote_with_volume(1000)
+
+        # Partimos de un cierre de 108 pesos y probamos distintos escenarios.
+        for closing, expected in (
+            (109.08, 1.0),
+            (99.90, -7.5),
+            (108.0, 0.0),
+        ):
+            with self.subTest(closing=closing):
+                current = replace(
+                    previous,
+                    trading_date=date(2026, 10, 21),
+                    close_price=closing,
+                )
+
+                result = calculate_price_change(previous, current)
+
+                self.assertAlmostEqual(result, expected)
+
+    def test_rejects_price_change_between_different_instruments(self):
+        previous = self.make_quote_with_volume(1000)
+
+        current = replace(
+            previous,
+            instrument_id="DEMO-B",
+            trading_date=date(2026, 10, 21),
+        )
+
+        with self.assertRaisesRegex(ValueError, "mismo instrumento"):
+            calculate_price_change(previous, current)
+            
+    def test_rejects_price_change_with_invalid_dates(self):
+        previous = self.make_quote_with_volume(1000)
+
+        # Probamos una cotización de la misma fecha y otra anterior.
+        for day in (date(2026, 10, 20), date(2026, 10, 19)):
+            with self.subTest(day=day):
+                current = replace(previous, trading_date=day)
+
+                with self.assertRaisesRegex(ValueError, "fecha más antigua"):
+                    calculate_price_change(previous, current)
 
 
     def test_rejects_invalid_instrument_id(self):
