@@ -16,7 +16,9 @@ from src.market_data import (
     find_flat_quotes,
     calculate_price_change,
     calculate_price_changes,
+    find_non_consecutive_changes,
 )
+from src.trading_calendar import TradingCalendar
 from src.trading_calendar_io import load_trading_calendar
 
 class TestDailyQuote(unittest.TestCase):
@@ -506,3 +508,73 @@ class TestMissingQuotes(unittest.TestCase):
             date(2026, 10, 21)
         )
         self.assertEqual(missing, expected)
+
+class TestNonConsecutiveChanges(unittest.TestCase):
+    """Comprueba la continuidad entre las ruedas de cada variación."""
+
+    def setUp(self):
+        # Incluimos un fin de semana para comprobar el salto del viernes al lunes.
+        self.calendar = TradingCalendar(
+            start_date=date(2026, 10, 16),
+            end_date=date(2026, 10, 23),
+            source_reference="Calendario ficticio para pruebas",
+            trading_dates=(
+                date(2026, 10, 16),
+                date(2026, 10, 19),
+                date(2026, 10, 20),
+                date(2026, 10, 21),
+                date(2026, 10, 22),
+            ),
+        )
+
+    def test_accepts_consecutive_trading_dates(self):
+        # El lunes es la siguiente rueda después del viernes.
+        changes = (
+            PriceChange("DEMO-A", date(2026, 10, 16), date(2026, 10, 19), 5.0),
+            PriceChange("DEMO-A", date(2026, 10, 19), date(2026, 10, 20), 2.0),
+        )
+
+        result = find_non_consecutive_changes(changes, self.calendar)
+
+        self.assertEqual(result, ())
+
+    def test_finds_non_consecutive_changes(self):
+        first = PriceChange("DEMO-A", date(2026, 10, 16), date(2026, 10, 19), 5.0)
+        second = PriceChange("DEMO-A", date(2026, 10, 19), date(2026, 10, 21), 8.0)
+        third = PriceChange("DEMO-B", date(2026, 10, 19), date(2026, 10, 22), -3.0)
+
+        changes = (first, second, third)
+
+        # Las dos últimas variaciones abarcan más de una rueda.
+        result = find_non_consecutive_changes(changes, self.calendar)
+
+        self.assertEqual(result, (second, third))
+
+    def test_rejects_dates_outside_calendar(self):
+        # Probamos una fecha fuera del período y un domingo.
+        periods = (
+            (date(2026, 10, 15), date(2026, 10, 16)),
+            (date(2026, 10, 16), date(2026, 10, 18)),
+        )
+
+        for previous, current in periods:
+            with self.subTest(previous=previous, current=current):
+                change = PriceChange("DEMO-A", previous, current, 2.0)
+
+                with self.assertRaisesRegex(ValueError, "no figura"):
+                    find_non_consecutive_changes((change,), self.calendar)
+
+    def test_rejects_invalid_date_order(self):
+        previous = date(2026, 10, 20)
+
+        for current in (date(2026, 10, 20), date(2026, 10, 19)):
+            with self.subTest(current=current):
+                change = PriceChange("DEMO-A", previous, current, 2.0)
+
+                with self.assertRaisesRegex(ValueError, "preceder"):
+                    find_non_consecutive_changes((change,), self.calendar)
+
+    def test_accepts_empty_changes(self):
+        result = find_non_consecutive_changes((), self.calendar)
+
+        self.assertEqual(result, ())

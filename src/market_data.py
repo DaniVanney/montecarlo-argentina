@@ -242,3 +242,31 @@ def calculate_price_changes(
         last_quotes[quote.instrument_id] = quote
 
     return tuple(changes)
+
+def find_non_consecutive_changes( changes: tuple[PriceChange, ...], calendar: TradingCalendar,) -> tuple[PriceChange, ...]:
+    """Identifica las variaciones que abarcan más de una rueda bursátil."""
+
+    # Asignamos una posición a cada rueda del calendario.
+    positions = {}
+
+    for position, day in enumerate(calendar.trading_dates):
+        positions[day] = position
+
+    non_consecutive = []
+
+    for change in changes:
+        previous = change.previous_date
+        current = change.current_date
+
+        # Necesitamos que ambas fechas sean ruedas previstas en el calendario.
+        if previous not in positions or current not in positions:
+            raise ValueError("Alguna de las fechas no figura en el calendario bursátil.")
+
+        if previous >= current:
+            raise ValueError("La fecha anterior debe preceder a la fecha actual.")
+
+        # Una diferencia mayor a uno indica que hay ruedas intermedias.
+        if positions[current] - positions[previous] > 1:
+            non_consecutive.append(change)
+
+    return tuple(non_consecutive)
