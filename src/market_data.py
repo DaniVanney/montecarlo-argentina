@@ -200,3 +200,45 @@ def calculate_price_change(previous: DailyQuote, current: DailyQuote,) -> float:
     price_difference = current.close_price - previous.close_price
 
     return (price_difference / previous.close_price) * 100
+
+@dataclass(frozen=True)
+class PriceChange:
+    """Representa la variación porcentual entre dos cierres de una acción."""
+
+    instrument_id: str
+
+    # Conservamos ambas fechas para comprobar la continuidad entre ruedas.
+    previous_date: date
+    current_date: date
+
+    percentage_change: float
+
+def calculate_price_changes(
+    quotes: tuple[DailyQuote, ...],
+) -> tuple[PriceChange, ...]:
+    """Calcula las variaciones entre cierres consecutivos de cada acción."""
+
+    check_duplicate_quotes(quotes)
+    check_quote_order(quotes)
+
+    last_quotes = {}
+    changes = []
+
+    for quote in quotes:
+        # Buscamos la última cotización disponible de la misma acción.
+        previous = last_quotes.get(quote.instrument_id)
+
+        if previous is not None:
+            change = PriceChange(
+                instrument_id=quote.instrument_id,
+                previous_date=previous.trading_date,
+                current_date=quote.trading_date,
+                percentage_change=calculate_price_change(previous, quote),
+            )
+
+            changes.append(change)
+
+        # La cotización actual será la referencia para la próxima comparación.
+        last_quotes[quote.instrument_id] = quote
+
+    return tuple(changes)

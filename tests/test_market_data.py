@@ -3,7 +3,20 @@ from datetime import date, datetime
 from dataclasses import replace
 from pathlib import Path
 
-from src.market_data import (DailyQuote, check_duplicate_quotes, check_quote_order, find_missing_dates, find_missing_quotes, find_zero_volume_quotes, find_unknown_volume_quotes, find_repeated_closes, find_flat_quotes,calculate_price_change,)
+from src.market_data import (
+    DailyQuote,
+    PriceChange,
+    check_duplicate_quotes,
+    check_quote_order,
+    find_missing_dates,
+    find_missing_quotes,
+    find_zero_volume_quotes,
+    find_unknown_volume_quotes,
+    find_repeated_closes,
+    find_flat_quotes,
+    calculate_price_change,
+    calculate_price_changes,
+)
 from src.trading_calendar_io import load_trading_calendar
 
 class TestDailyQuote(unittest.TestCase):
@@ -233,7 +246,7 @@ class TestDailyQuote(unittest.TestCase):
 
         with self.assertRaisesRegex(ValueError, "mismo instrumento"):
             calculate_price_change(previous, current)
-            
+
     def test_rejects_price_change_with_invalid_dates(self):
         previous = self.make_quote_with_volume(1000)
 
@@ -244,6 +257,52 @@ class TestDailyQuote(unittest.TestCase):
 
                 with self.assertRaisesRegex(ValueError, "fecha más antigua"):
                     calculate_price_change(previous, current)
+
+    def test_calculates_price_changes_for_history(self):
+        first = replace(self.make_quote_with_volume(1000), close_price=100.0)
+        second = replace(first, trading_date=date(2026, 10, 21), close_price=110.0)
+        third = replace(first, trading_date=date(2026, 10, 22), close_price=99.0)
+
+        changes = calculate_price_changes((first, second, third))
+
+        # Tres cotizaciones consecutivas generan dos variaciones.
+        expected = (
+            PriceChange("DEMO-A", date(2026, 10, 20), date(2026, 10, 21), 10.0),
+            PriceChange("DEMO-A", date(2026, 10, 21), date(2026, 10, 22), -10.0),
+        )
+
+        self.assertEqual(changes, expected)
+
+    def test_calculates_changes_by_instrument(self):
+        first = replace(self.make_quote_with_volume(1000), close_price=100.0)
+        other = replace(first, instrument_id="DEMO-B", close_price=105.0)
+
+        second = replace(first, trading_date=date(2026, 10, 21), close_price=110.0)
+        other_second = replace(other, trading_date=date(2026, 10, 21))
+
+        # Cada acción debe conservar su propio cierre de referencia.
+        changes = calculate_price_changes((first, other, second, other_second))
+
+        self.assertEqual(len(changes), 2)
+
+        self.assertEqual(changes[0].instrument_id, "DEMO-A")
+        self.assertAlmostEqual(changes[0].percentage_change, 10.0)
+
+        self.assertEqual(changes[1].instrument_id, "DEMO-B")
+        self.assertAlmostEqual(changes[1].percentage_change, 0.0)
+
+    def test_returns_no_changes_for_empty_history(self):
+        changes = calculate_price_changes(())
+
+        self.assertEqual(changes, ())
+
+    def test_returns_no_changes_for_single_quote(self):
+        quote = self.make_quote_with_volume(1000)
+
+        # Necesitamos al menos dos cierres para calcular una variación.
+        changes = calculate_price_changes((quote,))
+
+        self.assertEqual(changes, ())
 
 
     def test_rejects_invalid_instrument_id(self):
