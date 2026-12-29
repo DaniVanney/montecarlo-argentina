@@ -87,3 +87,27 @@ def calculate_iqr_limits(
         q3=q3,
         multiplier=multiplier,
     )
+
+def find_extreme_changes(changes: tuple[PriceChange, ...], limits: IQRLimits,) -> tuple[PriceChange, ...]:
+    """Identifica las variaciones que superan los límites estadísticos."""
+
+    extreme_changes = []
+
+    for change in changes:
+        # Los límites deben corresponder a la acción que estamos analizando.
+        if change.instrument_id != limits.instrument_id:
+            raise ValueError("Los límites pertenecen a otro instrumento.")
+
+        value = change.percentage_change
+
+        if type(value) not in (int, float):
+            raise TypeError("Las variaciones deben ser números.")
+
+        if not isfinite(value):
+            raise ValueError("Las variaciones deben ser finitas.")
+
+        # Conservamos la variación original para poder revisarla después.
+        if value < limits.lower_limit or value > limits.upper_limit:
+            extreme_changes.append(change)
+
+    return tuple(extreme_changes)

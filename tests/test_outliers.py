@@ -2,7 +2,7 @@ import unittest
 from dataclasses import replace
 from datetime import date
 
-from src.outliers import IQRLimits, calculate_iqr_limits
+from src.outliers import IQRLimits, calculate_iqr_limits, find_extreme_changes
 from src.market_data import PriceChange
 
 
@@ -136,3 +136,74 @@ class TestCalculateIQRLimits(unittest.TestCase):
 
                 with self.assertRaises(ValueError):
                     calculate_iqr_limits((self.changes[0], invalid_change))
+
+class TestFindExtremeChanges(unittest.TestCase):
+    """Comprueba la identificación de movimientos extremos de una acción."""
+
+    def setUp(self):
+        # Con estos cuartiles, los límites son -8 % y 8 %.
+        self.limits = IQRLimits("DEMO-A", -2.0, 2.0)
+
+        self.changes = (
+            PriceChange("DEMO-A", date(2026, 10, 19), date(2026, 10, 20), 12.0),
+            PriceChange("DEMO-A", date(2026, 10, 20), date(2026, 10, 21), 3.0),
+            PriceChange("DEMO-A", date(2026, 10, 21), date(2026, 10, 22), -10.0),
+            PriceChange("DEMO-A", date(2026, 10, 22), date(2026, 10, 23), -1.0),
+        )
+
+    def test_finds_extreme_changes(self):
+        extreme_changes = find_extreme_changes(self.changes, self.limits)
+
+        # Conservamos las variaciones originales y su orden cronológico.
+        expected = (self.changes[0], self.changes[2])
+
+        self.assertEqual(extreme_changes, expected)
+
+    def test_returns_empty_tuple_without_extreme_changes(self):
+        changes = (self.changes[1], self.changes[3])
+
+        extreme_changes = find_extreme_changes(changes, self.limits)
+
+        self.assertEqual(extreme_changes, ())
+
+    def test_accepts_changes_at_limits(self):
+        # Una variación que coincide con el límite sigue dentro del intervalo.
+        changes = (
+            replace(self.changes[0], percentage_change=-8.0),
+            replace(self.changes[1], percentage_change=8.0),
+        )
+
+        extreme_changes = find_extreme_changes(changes, self.limits)
+
+        self.assertEqual(extreme_changes, ())
+
+    def test_accepts_empty_history(self):
+        extreme_changes = find_extreme_changes((), self.limits)
+
+        self.assertEqual(extreme_changes, ())
+
+    def test_rejects_limits_from_another_instrument(self):
+        other_limits = IQRLimits("DEMO-B", -2.0, 2.0)
+
+        with self.assertRaises(ValueError):
+            find_extreme_changes(self.changes, other_limits)
+
+    def test_rejects_non_numeric_changes(self):
+        for value in ("12.0", None, True):
+            with self.subTest(value=value):
+                invalid_change = replace(
+                    self.changes[0], percentage_change=value
+                )
+
+                with self.assertRaises(TypeError):
+                    find_extreme_changes((invalid_change,), self.limits)
+
+    def test_rejects_non_finite_changes(self):
+        for value in (float("inf"), float("-inf"), float("nan")):
+            with self.subTest(value=value):
+                invalid_change = replace(
+                    self.changes[0], percentage_change=value
+                )
+
+                with self.assertRaises(ValueError):
+                    find_extreme_changes((invalid_change,), self.limits)
