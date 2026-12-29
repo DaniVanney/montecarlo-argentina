@@ -1,5 +1,8 @@
 from dataclasses import dataclass
 from math import isfinite
+from statistics import quantiles
+
+from src.market_data import PriceChange
 
 
 @dataclass(frozen=True)
@@ -46,3 +49,41 @@ class IQRLimits:
     def upper_limit(self) -> float:
         """Calcula el límite superior de las variaciones habituales."""
         return self.q3 + self.multiplier * self.iqr
+
+
+def calculate_iqr_limits(
+    changes: tuple[PriceChange, ...],
+    multiplier: float = 1.5,
+) -> IQRLimits:
+    """Calcula los límites estadísticos de las variaciones de una acción."""
+
+    if not changes:
+        raise ValueError("Se necesitan variaciones para calcular los cuartiles.")
+
+    instrument_id = changes[0].instrument_id
+    percentages = []
+
+    for change in changes:
+        # Cada acción tiene su propio comportamiento histórico.
+        if change.instrument_id != instrument_id:
+            raise ValueError("Las variaciones deben pertenecer al mismo instrumento.")
+
+        value = change.percentage_change
+
+        if type(value) not in (int, float):
+            raise TypeError("Las variaciones deben ser números.")
+
+        if not isfinite(value):
+            raise ValueError("Las variaciones deben ser finitas.")
+
+        percentages.append(value)
+
+    # Usamos el mismo método de cálculo que empleamos al comparar con pandas.
+    q1, _, q3 = quantiles(percentages, n=4, method="inclusive")
+
+    return IQRLimits(
+        instrument_id=instrument_id,
+        q1=q1,
+        q3=q3,
+        multiplier=multiplier,
+    )
