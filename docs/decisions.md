@@ -50,6 +50,41 @@ versión 1.0, del 16 de octubre de 2026.
 - La referencia obligatoria será mantener el último cierre observado.
 - Cada pronóstico se evaluará cuando esté disponible su cierre objetivo.
 
+### Clasificación de las ruedas bursátiles
+
+Cada cotización se clasificará según la calidad de sus datos
+y la información disponible sobre la actividad bursátil.
+
+Se establecen cuatro estados posibles:
+
+- Válida. Cumple todos los requisitos establecidos.
+- Válida con observaciones. Presenta alguna particularidad
+  que debe registrarse, pero permite utilizar la cotización.
+- Pendiente de revisión. La información disponible resulta
+  insuficiente para confirmar su validez.
+- Inválida. Incumple alguna condición obligatoria.
+
+Para determinar si un instrumento alcanza el mínimo de
+140 ruedas válidas, se aplicarán los siguientes criterios:
+
+- Se contabilizarán las ruedas válidas y las válidas
+  con observaciones.
+- Las cotizaciones con volumen cero o desconocido quedarán
+  pendientes de revisión y no se contabilizarán hasta que
+  se resuelva su situación.
+- Los cierres repetidos con volumen positivo se admitirán
+  siempre que cumplan los demás requisitos.
+- Los movimientos extremos se conservarán y se identificarán
+  como observaciones cuando cumplan los demás requisitos.
+- Las ruedas sin cotización se registrarán por separado
+  como datos faltantes.
+
+Se conservarán los datos originales y se registrarán los
+motivos de cada clasificación.
+
+Los umbrales numéricos de liquidez se definirán después
+de analizar una muestra más amplia del mercado argentino.
+
 ### Registro e informes
 
 - Los pronósticos originales se conservarán; las correcciones quedarán registradas.
@@ -87,8 +122,20 @@ Las propuestas pendientes no se implementarán como decisiones aprobadas.
 Cada resolución deberá registrarse y reflejarse en una actualización
 de la especificación, conservando la versión anterior.
 
-  ### Versión 1.1
+### Versión 1.1
 
-  Se incorpora el rango intercuartílico como herramienta de control
-  de calidad de las variaciones de precio. Se conserva la versión 1.0
-  como referencia de las decisiones originales.
+Se incorpora el rango intercuartílico como herramienta de control
+de calidad de las variaciones de precio. Se conserva la versión 1.0
+como referencia de las decisiones originales.
+
+### Versión 1.2
+
+Se establecen los criterios de clasificación de las ruedas
+bursátiles y su tratamiento para calcular el historial mínimo
+necesario para realizar pronósticos.
+
+Se distingue entre cotizaciones válidas, válidas con
+observaciones, pendientes de revisión e inválidas.
+
+Queda pendiente la definición de los umbrales numéricos
+de liquidez.
