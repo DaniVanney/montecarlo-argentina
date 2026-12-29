@@ -207,3 +207,52 @@ class TestFindExtremeChanges(unittest.TestCase):
 
                 with self.assertRaises(ValueError):
                     find_extreme_changes((invalid_change,), self.limits)
+
+    def test_finds_no_extremes_when_all_changes_are_equal(self):
+        # Simulamos varias ruedas consecutivas sin cambios en el cierre.
+        changes = tuple(
+            replace(change, percentage_change=0.0)
+            for change in self.changes
+        )
+
+        limits = calculate_iqr_limits(changes)
+        extreme_changes = find_extreme_changes(changes, limits)
+
+        self.assertEqual(limits.iqr, 0.0)
+        self.assertEqual(extreme_changes, ())
+
+    def test_detects_change_when_iqr_is_zero(self):
+        # Usamos las primeras tres ruedas como referencia histórica.
+        history = tuple(
+            replace(change, percentage_change=0.0)
+            for change in self.changes[:3]
+        )
+
+        limits = calculate_iqr_limits(history)
+
+        new_change = replace(self.changes[3], percentage_change=2.0)
+
+        extreme_changes = find_extreme_changes((new_change,), limits)
+
+        self.assertEqual(extreme_changes, (new_change,))
+
+    def test_detects_changes_just_outside_limits(self):
+        # Evitamos redondear las variaciones antes de compararlas.
+        changes = (
+            replace(self.changes[0], percentage_change=-8.0001),
+            replace(self.changes[1], percentage_change=-7.9999),
+            replace(self.changes[2], percentage_change=7.9999),
+            replace(self.changes[3], percentage_change=8.0001),
+        )
+
+        extreme_changes = find_extreme_changes(changes, self.limits)
+
+        self.assertEqual(extreme_changes, (changes[0], changes[3]))
+
+    def test_wider_limits_reduce_detected_extremes(self):
+        # Ampliamos el intervalo utilizando un multiplicador mayor.
+        wider_limits = replace(self.limits, multiplier=2.0)
+
+        extreme_changes = find_extreme_changes(self.changes, wider_limits)
+
+        self.assertEqual(extreme_changes, (self.changes[0],))
