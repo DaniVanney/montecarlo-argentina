@@ -472,3 +472,38 @@ class TestAssessHistory(unittest.TestCase):
         expected_dates = {self.dates[1], self.dates[4]}
 
         self.assertEqual(set(result.iqr_results), expected_dates)
+
+
+    def test_rejects_future_quotes(self):
+        # Evaluamos el lunes, pero el historial ya contiene el martes.
+        future_quote = replace(self.quote, trading_date=self.dates[1])
+
+        with self.assertRaises(ValueError):
+            assess_history(
+                (self.quote, future_quote),
+                self.calendar,
+                confirmed_dates={self.dates[0]},
+                as_of=self.dates[0],
+            )
+
+    def test_rejects_inconsistent_histories(self):
+        second_quote = replace(self.quote, trading_date=self.dates[1])
+
+        other_quote = replace(second_quote, instrument_id="DEMO-B")
+
+        # Comprobamos duplicados, fechas desordenadas y acciones mezcladas.
+        invalid_histories = (
+            (self.quote, self.quote),
+            (second_quote, self.quote),
+            (self.quote, other_quote),
+        )
+
+        for quotes in invalid_histories:
+            with self.subTest(quotes=quotes):
+                with self.assertRaises(ValueError):
+                    assess_history(
+                        quotes,
+                        self.calendar,
+                        confirmed_dates=set(self.dates),
+                        as_of=self.dates[-1],
+                    )
