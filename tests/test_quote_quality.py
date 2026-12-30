@@ -529,3 +529,42 @@ class TestAssessHistory(unittest.TestCase):
                         confirmed_dates=set(self.dates),
                         as_of=self.dates[-1],
                     )
+
+    def test_counts_only_valid_sessions(self):
+        quotes = (
+            self.quote,
+            replace(self.quote, trading_date=self.dates[1]),
+            replace(self.quote, trading_date=self.dates[2], volume=0),
+            replace(self.quote, trading_date=date(2026, 10, 24)),
+        )
+
+        result = assess_history(
+            quotes,
+            self.calendar,
+            confirmed_dates={quote.trading_date for quote in quotes},
+            as_of=date(2026, 10, 24),
+        )
+
+        # Solo cuentan la rueda válida y la válida con observaciones.
+        self.assertEqual(result.count_valid_sessions(date(2026, 10, 24)), 2)
+
+    def test_counts_sessions_within_last_twelve_months(self):
+        dates = (
+            date(2025, 10, 23),
+            date(2025, 10, 24),
+            date(2026, 10, 23),
+            date(2026, 10, 26),
+        )
+
+        assessments = tuple(
+            QuoteAssessment(
+                replace(self.quote, trading_date=day),
+                QuoteStatus.VALID,
+            )
+            for day in dates
+        )
+
+        history = HistoryAssessment(assessments, {})
+
+        # Excluimos el límite inicial y las fechas posteriores a la evaluación.
+        self.assertEqual(history.count_valid_sessions(date(2026, 10, 23)), 2)

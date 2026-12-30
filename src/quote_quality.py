@@ -155,6 +155,31 @@ class HistoryAssessment:
     # Guardamos por separado las variaciones que todavía no pudimos evaluar.
     iqr_results: dict[date, bool | None]
 
+    def count_valid_sessions(self, as_of: date) -> int:
+        """Cuenta las ruedas válidas de los últimos doce meses."""
+
+        if type(as_of) is not date:
+            raise TypeError("La fecha de evaluación debe ser una fecha sin hora.")
+
+        # Calculamos el límite histórico desde la fecha de evaluación.
+        try:
+            start_date = as_of.replace(year=as_of.year - 1)
+        except ValueError:
+            # Si evaluamos un 29 de febrero, retrocedemos al 28 del año anterior.
+            start_date = date(as_of.year - 1, 2, 28)
+
+        valid_sessions = 0
+
+        for assessment in self.assessments:
+            day = assessment.quote.trading_date
+
+            # Solo contamos las ruedas disponibles dentro del último año.
+            if start_date < day <= as_of:
+                if assessment.status.counts_toward_minimum:
+                    valid_sessions += 1
+
+        return valid_sessions
+
 def assess_history(
     quotes: tuple[DailyQuote, ...],
     calendar: TradingCalendar,
