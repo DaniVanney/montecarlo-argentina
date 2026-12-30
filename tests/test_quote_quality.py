@@ -7,7 +7,9 @@ from src.trading_calendar import TradingCalendar
 from src.quote_quality import(QuoteStatus,
                               QuoteReason,
                               QuoteAssessment,
+                              HistoryAssessment,
                               assess_quote,
+                              assess_history,
                               )
 
 class TestQuoteStatus(unittest.TestCase):
@@ -313,3 +315,61 @@ class TestAssessQuote(unittest.TestCase):
                         repeated_close=repeated,
                         extreme_change=extreme,
                     )
+
+class TestAssessHistory(unittest.TestCase):
+    """Comprueba la clasificación de un historial de cotizaciones."""
+
+    def setUp(self):
+        self.dates = tuple(date(2026, 10, day) for day in range(19, 24))
+
+        self.calendar = TradingCalendar(
+            start_date=date(2026, 10, 19),
+            end_date=date(2026, 10, 26),
+            source_reference="Calendario ficticio para pruebas",
+            trading_dates=self.dates,
+        )
+
+        self.quote = DailyQuote(
+            instrument_id="DEMO-A",
+            trading_date=self.dates[0],
+            currency="ARS",
+            open_price=100.0,
+            high_price=110.0,
+            low_price=95.0,
+            close_price=105.0,
+            volume=1500,
+        )
+
+    def test_accepts_empty_history(self):
+        result = assess_history(
+            (),
+            self.calendar,
+            confirmed_dates=set(),
+            as_of=self.dates[-1],
+        )
+
+        self.assertEqual(result.assessments, ())
+        self.assertEqual(result.iqr_results, {})
+
+    def test_identifies_repeated_close_in_history(self):
+        # La segunda rueda mantiene el cierre de la primera.
+        second_quote = replace(self.quote, trading_date=self.dates[1])
+
+        result = assess_history(
+            (self.quote, second_quote),
+            self.calendar,
+            confirmed_dates=set(self.dates[:2]),
+            as_of=self.dates[1],
+        )
+
+        self.assertIsInstance(result, HistoryAssessment)
+        self.assertEqual(len(result.assessments), 2)
+
+        first, second = result.assessments
+
+        self.assertEqual(first.status, QuoteStatus.VALID)
+        self.assertEqual(second.status, QuoteStatus.VALID_WITH_NOTES)
+        self.assertEqual(second.reasons, (QuoteReason.REPEATED_CLOSE,))
+
+        # Una sola variación todavía no alcanza para calcular el IQR.
+        self.assertEqual(result.iqr_results, {self.dates[1]: None})
