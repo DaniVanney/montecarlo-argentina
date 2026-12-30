@@ -316,6 +316,28 @@ class TestAssessQuote(unittest.TestCase):
                         extreme_change=extreme,
                     )
 
+    def test_zero_volume_takes_priority_over_repeated_close(self):
+        quote = replace(self.quote, volume=0)
+
+        assessment = self.assess(quote, repeated_close=True)
+
+        # Aunque el cierre se repita, debemos revisar el volumen informado.
+        self.assertEqual(assessment.status, QuoteStatus.PENDING_REVIEW)
+        self.assertIn(QuoteReason.ZERO_VOLUME, assessment.reasons)
+        self.assertIn(QuoteReason.REPEATED_CLOSE, assessment.reasons)
+        self.assertFalse(assessment.status.counts_toward_minimum)
+
+    def test_non_trading_day_takes_priority_over_unconfirmed_close(self):
+        # La cotización corresponde a un sábado sin negociación prevista.
+        quote = replace(self.quote, trading_date=date(2026, 10, 24))
+
+        assessment = self.assess(quote, close_confirmed=False)
+
+        self.assertEqual(assessment.status, QuoteStatus.INVALID)
+        self.assertIn(QuoteReason.OUTSIDE_CALENDAR, assessment.reasons)
+        self.assertIn(QuoteReason.UNCONFIRMED_CLOSE, assessment.reasons)
+        self.assertFalse(assessment.status.counts_toward_minimum)             
+
 class TestAssessHistory(unittest.TestCase):
     """Comprueba la clasificación de un historial de cotizaciones."""
 
