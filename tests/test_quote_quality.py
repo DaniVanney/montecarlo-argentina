@@ -424,4 +424,51 @@ class TestAssessHistory(unittest.TestCase):
                 self.assertNotIn(self.dates[2], result.iqr_results)
                 self.assertNotIn(self.dates[3], result.iqr_results)
                 self.assertIn(self.dates[4], result.iqr_results)
-                
+
+    def test_excludes_unconfirmed_close(self):
+        quotes = tuple(
+            replace(self.quote, trading_date=day, close_price=100.0 + index)
+            for index, day in enumerate(self.dates)
+        )
+
+        # El cierre del miércoles todavía no fue confirmado.
+        confirmed_dates = set(self.dates)
+        confirmed_dates.remove(self.dates[2])
+
+        result = assess_history(
+            quotes,
+            self.calendar,
+            confirmed_dates=confirmed_dates,
+            as_of=self.dates[-1],
+        )
+
+        wednesday = result.assessments[2]
+
+        self.assertEqual(wednesday.status, QuoteStatus.PENDING_REVIEW)
+        self.assertEqual(wednesday.reasons, (QuoteReason.UNCONFIRMED_CLOSE,))
+
+        self.assertNotIn(self.dates[2], result.iqr_results)
+        self.assertNotIn(self.dates[3], result.iqr_results)
+
+    def test_excludes_changes_across_missing_dates(self):
+        # Simulamos una descarga en la que falta el miércoles.
+        available_dates = self.dates[:2] + self.dates[3:]
+
+        quotes = tuple(
+            replace(self.quote, trading_date=day)
+            for day in available_dates
+        )
+
+        result = assess_history(
+            quotes,
+            self.calendar,
+            confirmed_dates=set(available_dates),
+            as_of=self.dates[-1],
+        )
+
+        self.assertEqual(len(result.assessments), 4)
+
+        # La variación entre martes y jueves abarca dos ruedas.
+        expected_dates = {self.dates[1], self.dates[4]}
+
+        self.assertEqual(set(result.iqr_results), expected_dates)
