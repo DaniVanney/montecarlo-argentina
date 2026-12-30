@@ -20,7 +20,8 @@ con una referencia sencilla: mantener el último cierre conocido.
 
 ## Estado del proyecto
 
-Preparación del entorno y organización inicial.
+Ya se pueden descargar cotizaciones y revisar la calidad del historial.
+[Ejemplo con Galicia y Rigolleau](docs/quality.md).
 Todavía no hay modelos implementados ni resultados de desempeño.
 
 ## Límites
