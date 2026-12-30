@@ -1,6 +1,6 @@
 from enum import Enum
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, timedelta
 
 from src.market_data import (DailyQuote,
                              check_duplicate_quotes,
@@ -9,6 +9,17 @@ from src.market_data import (DailyQuote,
                              find_non_consecutive_changes,)
 from src.trading_calendar import TradingCalendar
 from src.outliers import evaluate_historical_changes
+
+
+def history_start(as_of: date) -> date:
+    """Devuelve el primer día incluido en los últimos doce meses."""
+    if type(as_of) is not date:
+        raise TypeError("La fecha de evaluación debe ser una fecha sin hora.")
+
+    if as_of.month == 2 and as_of.day == 29:
+        return date(as_of.year - 1, 3, 1)
+
+    return as_of.replace(year=as_of.year - 1) + timedelta(days=1)
 
 
 class QuoteStatus(Enum):
@@ -158,23 +169,14 @@ class HistoryAssessment:
     def count_valid_sessions(self, as_of: date) -> int:
         """Cuenta las ruedas válidas de los últimos doce meses."""
 
-        if type(as_of) is not date:
-            raise TypeError("La fecha de evaluación debe ser una fecha sin hora.")
-
-        # Calculamos el límite histórico desde la fecha de evaluación.
-        try:
-            start_date = as_of.replace(year=as_of.year - 1)
-        except ValueError:
-            # Si evaluamos un 29 de febrero, retrocedemos al 28 del año anterior.
-            start_date = date(as_of.year - 1, 2, 28)
-
+        start_date = history_start(as_of)
         valid_sessions = 0
 
         for assessment in self.assessments:
             day = assessment.quote.trading_date
 
             # Solo contamos las ruedas disponibles dentro del último año.
-            if start_date < day <= as_of:
+            if start_date <= day <= as_of:
                 if assessment.status.counts_toward_minimum:
                     valid_sessions += 1
 
