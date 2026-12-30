@@ -180,6 +180,16 @@ class HistoryAssessment:
 
         return valid_sessions
 
+    def has_minimum_history(self, as_of: date) -> bool:
+        """Comprueba si hay al menos 140 ruedas válidas al cierre indicado."""
+        return self.count_valid_sessions(as_of) >= 140
+
+    def has_initial_split_history(self, as_of: date) -> bool:
+        """Comprueba el mínimo para la división cronológica inicial."""
+        # El 70 % de 200 deja 140 ruedas antes de construir las variables del modelo.
+        return self.count_valid_sessions(as_of) >= 200
+
+
 def assess_history(
     quotes: tuple[DailyQuote, ...],
     calendar: TradingCalendar,
