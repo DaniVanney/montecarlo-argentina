@@ -3,7 +3,12 @@ from dataclasses import replace
 from datetime import date
 
 from src.market_data import DailyQuote
-from src.quote_quality import QuoteStatus, QuoteReason, QuoteAssessment
+from src.trading_calendar import TradingCalendar
+from src.quote_quality import(QuoteStatus,
+                              QuoteReason,
+                              QuoteAssessment,
+                              assess_quote,
+                              )
 
 class TestQuoteStatus(unittest.TestCase):
     """Comprueba qué cotizaciones cuentan para alcanzar el historial mínimo."""
@@ -147,3 +152,164 @@ class TestQuoteAssessment(unittest.TestCase):
             with self.subTest(status=status):
                 with self.assertRaises(ValueError):
                     QuoteAssessment(self.quote, status)
+
+class TestAssessQuote(unittest.TestCase):
+    """Comprueba la clasificación automática de una cotización diaria."""
+
+    def setUp(self):
+        self.quote = DailyQuote(
+            instrument_id="DEMO-A",
+            trading_date=date(2026, 10, 20),
+            currency="ARS",
+            open_price=100.0,
+            high_price=110.0,
+            low_price=95.0,
+            close_price=105.0,
+            volume=1500,
+        )
+
+        # El calendario incluye el fin de semana, pero sin ruedas previstas.
+        self.calendar = TradingCalendar(
+            start_date=date(2026, 10, 19),
+            end_date=date(2026, 10, 26),
+            source_reference="Calendario ficticio para pruebas",
+            trading_dates=(
+                date(2026, 10, 19),
+                date(2026, 10, 20),
+                date(2026, 10, 21),
+                date(2026, 10, 22),
+                date(2026, 10, 23),
+            ),
+        )
+
+    def assess(
+        self,
+        quote,
+        *,
+        close_confirmed=True,
+        repeated_close=False,
+        extreme_change=False,
+    ):
+        """Parte de una rueda normal y permite modificar cada condición."""
+
+        return assess_quote(
+            quote,
+            self.calendar,
+            close_confirmed=close_confirmed,
+            repeated_close=repeated_close,
+            extreme_change=extreme_change,
+        )
+
+    def test_accepts_normal_quote(self):
+        assessment = self.assess(self.quote)
+
+        self.assertEqual(assessment.status, QuoteStatus.VALID)
+        self.assertEqual(assessment.reasons, ())
+        self.assertTrue(assessment.status.counts_toward_minimum)
+
+    def test_identifies_repeated_close(self):
+        assessment = self.assess(self.quote, repeated_close=True)
+
+        self.assertEqual(assessment.status, QuoteStatus.VALID_WITH_NOTES)
+        self.assertEqual(assessment.reasons, (QuoteReason.REPEATED_CLOSE,))
+
+    def test_identifies_extreme_change(self):
+        assessment = self.assess(self.quote, extreme_change=True)
+
+        self.assertEqual(assessment.status, QuoteStatus.VALID_WITH_NOTES)
+        self.assertEqual(assessment.reasons, (QuoteReason.EXTREME_CHANGE,))
+
+    def test_identifies_flat_prices(self):
+        # Hubo operaciones, aunque el precio se mantuvo durante toda la rueda.
+        quote = replace(
+            self.quote,
+            open_price=105.0,
+            high_price=105.0,
+            low_price=105.0,
+        )
+
+        assessment = self.assess(quote)
+
+        self.assertEqual(assessment.status, QuoteStatus.VALID_WITH_NOTES)
+        self.assertEqual(assessment.reasons, (QuoteReason.FLAT_PRICES,))
+
+    def test_flags_zero_volume(self):
+        quote = replace(self.quote, volume=0)
+
+        assessment = self.assess(quote)
+
+        self.assertEqual(assessment.status, QuoteStatus.PENDING_REVIEW)
+        self.assertEqual(assessment.reasons, (QuoteReason.ZERO_VOLUME,))
+
+    def test_flags_unknown_volume(self):
+        quote = replace(self.quote, volume=None)
+
+        assessment = self.assess(quote)
+
+        self.assertEqual(assessment.status, QuoteStatus.PENDING_REVIEW)
+        self.assertEqual(assessment.reasons, (QuoteReason.UNKNOWN_VOLUME,))
+
+    def test_flags_unconfirmed_close(self):
+        assessment = self.assess(self.quote, close_confirmed=False)
+
+        self.assertEqual(assessment.status, QuoteStatus.PENDING_REVIEW)
+        self.assertEqual(assessment.reasons, (QuoteReason.UNCONFIRMED_CLOSE,))
+
+    def test_rejects_non_trading_day(self):
+        # El sábado está dentro del período, pero no tiene negociación prevista.
+        quote = replace(self.quote, trading_date=date(2026, 10, 24))
+
+        assessment = self.assess(quote)
+
+        self.assertEqual(assessment.status, QuoteStatus.INVALID)
+        self.assertEqual(assessment.reasons, (QuoteReason.OUTSIDE_CALENDAR,))
+
+    def test_rejects_dates_outside_calendar_period(self):
+        # La fecha final del calendario marca el comienzo del siguiente período.
+        dates = (
+            date(2026, 10, 18),
+            date(2026, 10, 26),
+        )
+
+        for day in dates:
+            with self.subTest(day=day):
+                quote = replace(self.quote, trading_date=day)
+
+                with self.assertRaises(ValueError):
+                    self.assess(quote)
+
+    def test_rejects_invalid_quote_type(self):
+        with self.assertRaises(TypeError):
+            self.assess(None)
+
+    def test_rejects_invalid_calendar_type(self):
+        with self.assertRaises(TypeError):
+            assess_quote(
+                self.quote,
+                None,
+                close_confirmed=True,
+                repeated_close=False,
+                extreme_change=False,
+            )
+
+    def test_rejects_invalid_indicators(self):
+        # Modificamos un solo indicador en cada caso.
+        invalid_indicators = (
+            ("yes", False, False),
+            (True, 1, False),
+            (True, False, None),
+        )
+
+        for confirmed, repeated, extreme in invalid_indicators:
+            with self.subTest(
+                confirmed=confirmed,
+                repeated=repeated,
+                extreme=extreme,
+            ):
+                with self.assertRaises(TypeError):
+                    self.assess(
+                        self.quote,
+                        close_confirmed=confirmed,
+                        repeated_close=repeated,
+                        extreme_change=extreme,
+                    )

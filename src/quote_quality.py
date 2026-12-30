@@ -2,6 +2,7 @@ from enum import Enum
 from dataclasses import dataclass
 
 from src.market_data import DailyQuote
+from src.trading_calendar import TradingCalendar
 
 
 class QuoteStatus(Enum):
@@ -67,3 +68,74 @@ class QuoteAssessment:
         # Si encontramos alguna particularidad, necesitamos explicar cuál fue.
         if self.status != QuoteStatus.VALID and not self.reasons:
             raise ValueError("Se debe indicar el motivo de la clasificación.")
+
+def assess_quote(
+    quote: DailyQuote,
+    calendar: TradingCalendar,
+    *,
+    close_confirmed: bool,
+    repeated_close: bool,
+    extreme_change: bool,
+) -> QuoteAssessment:
+    """Evalúa una cotización y conserva los motivos de su clasificación."""
+
+    if not isinstance(quote, DailyQuote):
+        raise TypeError("Se debe proporcionar una cotización diaria.")
+
+    if not isinstance(calendar, TradingCalendar):
+        raise TypeError("Se debe proporcionar un calendario bursátil.")
+
+    for value in (close_confirmed, repeated_close, extreme_change):
+        if not isinstance(value, bool):
+            raise TypeError("Los indicadores deben ser verdaderos o falsos.")
+
+    # Necesitamos un calendario que cubra la fecha que estamos evaluando.
+    if not calendar.start_date <= quote.trading_date < calendar.end_date:
+        raise ValueError("El calendario no cubre la fecha de la cotización.")
+
+    reasons = []
+
+    if quote.trading_date not in calendar.trading_dates:
+        reasons.append(QuoteReason.OUTSIDE_CALENDAR)
+
+    if not close_confirmed:
+        reasons.append(QuoteReason.UNCONFIRMED_CLOSE)
+
+    # Un volumen desconocido debe distinguirse de un volumen informado en cero.
+    if quote.volume is None:
+        reasons.append(QuoteReason.UNKNOWN_VOLUME)
+
+    elif quote.volume == 0:
+        reasons.append(QuoteReason.ZERO_VOLUME)
+
+    if repeated_close:
+        reasons.append(QuoteReason.REPEATED_CLOSE)
+
+    if quote.high_price == quote.low_price:
+        reasons.append(QuoteReason.FLAT_PRICES)
+
+    if extreme_change:
+        reasons.append(QuoteReason.EXTREME_CHANGE)
+
+    # Primero reunimos todos los motivos y después determinamos el estado.
+    if QuoteReason.OUTSIDE_CALENDAR in reasons:
+        status = QuoteStatus.INVALID
+
+    elif (
+        QuoteReason.ZERO_VOLUME in reasons
+        or QuoteReason.UNKNOWN_VOLUME in reasons
+        or QuoteReason.UNCONFIRMED_CLOSE in reasons
+    ):
+        status = QuoteStatus.PENDING_REVIEW
+
+    elif reasons:
+        status = QuoteStatus.VALID_WITH_NOTES
+
+    else:
+        status = QuoteStatus.VALID
+
+    return QuoteAssessment(
+        quote=quote,
+        status=status,
+        reasons=tuple(reasons),
+    )
