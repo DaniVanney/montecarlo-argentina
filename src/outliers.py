@@ -1,6 +1,7 @@
 from dataclasses import dataclass
 from math import isfinite
 from statistics import quantiles
+from datetime import date
 
 from src.market_data import PriceChange
 
@@ -111,3 +112,78 @@ def find_extreme_changes(changes: tuple[PriceChange, ...], limits: IQRLimits,) -
             extreme_changes.append(change)
 
     return tuple(extreme_changes)
+
+def evaluate_historical_changes(
+    changes: tuple[PriceChange, ...],
+    minimum_changes: int = 30,
+    multiplier: float = 1.5,
+) -> dict[date, bool | None]:
+    """Evalúa cada variación utilizando únicamente su historial anterior."""
+
+    if type(minimum_changes) is not int:
+        raise TypeError("La cantidad mínima de variaciones debe ser un entero.")
+
+    if minimum_changes <= 0:
+        raise ValueError("La cantidad mínima de variaciones debe ser positiva.")
+
+    if type(multiplier) not in (int, float):
+        raise TypeError("El multiplicador debe ser un número.")
+
+    if not isfinite(multiplier) or multiplier <= 0:
+        raise ValueError("El multiplicador debe ser positivo y finito.")
+
+    results = {}
+    history = []
+
+    if not changes:
+        return results
+
+    instrument_id = changes[0].instrument_id
+
+    for change in changes:
+        if change.instrument_id != instrument_id:
+            raise ValueError("Las variaciones deben pertenecer al mismo instrumento.")
+
+        if change.previous_date >= change.current_date:
+            raise ValueError("Las fechas de la variación están invertidas o repetidas.")
+
+        if history and change.previous_date < history[-1].current_date:
+            raise ValueError("Las variaciones están desordenadas o se superponen.")
+
+        value = change.percentage_change
+
+        if type(value) not in (int, float):
+            raise TypeError("Las variaciones deben ser números.")
+
+        if not isfinite(value):
+            raise ValueError("Las variaciones deben ser finitas.")
+
+        current_date = change.current_date
+
+        # Retrocedemos un año desde la fecha que estamos evaluando.
+        try:
+            start_date = current_date.replace(year=current_date.year - 1)
+        except ValueError:
+            # El 29 de febrero no existe en el año anterior.
+            start_date = date(current_date.year - 1, 2, 28)
+
+        # Conservamos las variaciones cuyos dos cierres están dentro del período.
+        history = [
+            previous for previous in history
+            if previous.previous_date >= start_date
+        ]
+
+        if len(history) < minimum_changes:
+            results[current_date] = None
+
+        else:
+            limits = calculate_iqr_limits(tuple(history), multiplier)
+
+            extremes = find_extreme_changes((change,), limits)
+
+            results[current_date] = bool(extremes)
+
+        # Incorporamos la variación después de evaluarla.
+        history.append(change)
+
+    return results

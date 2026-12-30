@@ -1,8 +1,9 @@
 import unittest
 from dataclasses import replace
-from datetime import date
+from datetime import date, timedelta
 
-from src.outliers import IQRLimits, calculate_iqr_limits, find_extreme_changes
+from src.outliers import (IQRLimits, calculate_iqr_limits, find_extreme_changes,
+                          evaluate_historical_changes,)
 from src.market_data import PriceChange
 
 
@@ -256,3 +257,152 @@ class TestFindExtremeChanges(unittest.TestCase):
         extreme_changes = find_extreme_changes(self.changes, wider_limits)
 
         self.assertEqual(extreme_changes, (self.changes[0],))
+
+class TestEvaluateHistoricalChanges(unittest.TestCase):
+    """Comprueba la detección de movimientos extremos con información histórica."""
+
+    def setUp(self):
+        self.changes = (
+            PriceChange("DEMO-A", date(2026, 10, 19), date(2026, 10, 20), 0.0),
+            PriceChange("DEMO-A", date(2026, 10, 20), date(2026, 10, 21), 2.0),
+            PriceChange("DEMO-A", date(2026, 10, 21), date(2026, 10, 22), 5.0),
+        )
+
+    def test_accepts_empty_history(self):
+        results = evaluate_historical_changes(())
+
+        self.assertEqual(results, {})
+
+    def test_requires_thirty_previous_changes(self):
+        start = date(2026, 1, 1)
+        changes = []
+
+        # Generamos fechas ficticias para comprobar el mínimo de observaciones.
+        for day in range(31):
+            change = PriceChange(
+                instrument_id="DEMO-A",
+                previous_date=start + timedelta(days=day),
+                current_date=start + timedelta(days=day + 1),
+                percentage_change=1.0,
+            )
+
+            changes.append(change)
+
+        results = evaluate_historical_changes(tuple(changes))
+
+        # Las primeras 30 variaciones todavía no tienen historial suficiente.
+        for change in changes[:30]:
+            self.assertIsNone(results[change.current_date])
+
+        # La variación número 31 ya puede evaluarse.
+        self.assertIs(results[changes[30].current_date], False)
+
+    def test_excludes_current_change_from_limits(self):
+        results = evaluate_historical_changes(
+            self.changes,
+            minimum_changes=2,
+        )
+
+        # El 5 % debe compararse únicamente con las variaciones de 0 % y 2 %.
+        self.assertIs(results[date(2026, 10, 22)], True)
+
+    def test_future_changes_do_not_affect_previous_results(self):
+        original = evaluate_historical_changes(
+            self.changes,
+            minimum_changes=2,
+        )
+
+        # Incorporamos una variación posterior de gran magnitud.
+        future_change = PriceChange(
+            "DEMO-A",
+            date(2026, 10, 22),
+            date(2026, 10, 23),
+            50.0,
+        )
+
+        extended = evaluate_historical_changes(
+            self.changes + (future_change,),
+            minimum_changes=2,
+        )
+
+        # Los resultados anteriores deben permanecer intactos.
+        for day, result in original.items():
+            self.assertIs(extended[day], result)
+
+    def test_applies_custom_multiplier(self):
+        results = evaluate_historical_changes(
+            self.changes,
+            minimum_changes=2,
+            multiplier=4.0,
+        )
+
+        # Con este multiplicador, el límite superior aumenta hasta el 5,5 %.
+        self.assertIs(results[date(2026, 10, 22)], False)
+
+    def test_excludes_changes_older_than_twelve_months(self):
+        changes = (
+            PriceChange("DEMO-A", date(2025, 10, 20), date(2025, 10, 21), 1.0),
+            PriceChange("DEMO-A", date(2026, 10, 16), date(2026, 10, 19), 1.0),
+            PriceChange("DEMO-A", date(2026, 10, 19), date(2026, 10, 20), 1.0),
+        )
+
+        results = evaluate_historical_changes(changes, minimum_changes=2)
+
+        # La primera variación comienza justo en el límite permitido.
+        self.assertIs(results[date(2026, 10, 20)], False)
+
+        older_change = replace(changes[0], previous_date=date(2025, 10, 17))
+
+        results = evaluate_historical_changes(
+            (older_change, changes[1], changes[2]),
+            minimum_changes=2,
+        )
+
+        # Uno de los cierres queda fuera de los doce meses permitidos.
+        self.assertIsNone(results[date(2026, 10, 20)])
+
+    def test_handles_leap_year(self):
+        changes = (
+            PriceChange("DEMO-A", date(2023, 2, 28), date(2023, 3, 1), 1.0),
+            PriceChange("DEMO-A", date(2024, 2, 27), date(2024, 2, 28), 1.0),
+            PriceChange("DEMO-A", date(2024, 2, 28), date(2024, 2, 29), 1.0),
+        )
+
+        results = evaluate_historical_changes(changes, minimum_changes=2)
+
+        self.assertIs(results[date(2024, 2, 29)], False)
+
+    def test_rejects_mixed_instruments(self):
+        other_change = replace(self.changes[1], instrument_id="DEMO-B")
+
+        with self.assertRaises(ValueError):
+            evaluate_historical_changes((self.changes[0], other_change))
+
+    def test_rejects_unordered_changes(self):
+        changes = (self.changes[1], self.changes[0])
+
+        with self.assertRaises(ValueError):
+            evaluate_historical_changes(changes)
+
+    def test_rejects_invalid_parameters(self):
+        # Modificamos un parámetro por vez para identificar cada error.
+        invalid_parameters = (
+            (0, 1.5, ValueError),
+            (-1, 1.5, ValueError),
+            (True, 1.5, TypeError),
+            (2.5, 1.5, TypeError),
+            (30, 0, ValueError),
+            (30, -1.5, ValueError),
+            (30, float("nan"), ValueError),
+            (30, float("inf"), ValueError),
+            (30, "1.5", TypeError),
+        )
+
+        for minimum, multiplier, error in invalid_parameters:
+            with self.subTest(minimum=minimum, multiplier=multiplier):
+                with self.assertRaises(error):
+                    evaluate_historical_changes(
+                        self.changes,
+                        minimum_changes=minimum,
+                        multiplier=multiplier,
+                    )
