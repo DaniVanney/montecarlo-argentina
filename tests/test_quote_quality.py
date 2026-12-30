@@ -373,3 +373,55 @@ class TestAssessHistory(unittest.TestCase):
 
         # Una sola variación todavía no alcanza para calcular el IQR.
         self.assertEqual(result.iqr_results, {self.dates[1]: None})
+
+    def test_detects_extreme_change_in_history(self):
+        prices = (100.0, 100.0, 102.0, 108.0, 109.0)
+
+        quotes = tuple(
+            replace(self.quote, trading_date=day, close_price=price)
+            for day, price in zip(self.dates, prices, strict=True)
+        )
+
+        # Reducimos el mínimo para poder evaluar este historial de cinco ruedas.
+        result = assess_history(
+            quotes,
+            self.calendar,
+            confirmed_dates=set(self.dates),
+            as_of=self.dates[-1],
+            minimum_changes=2,
+        )
+
+        thursday = result.assessments[3]
+
+        self.assertEqual(thursday.status, QuoteStatus.VALID_WITH_NOTES)
+        self.assertEqual(thursday.reasons, (QuoteReason.EXTREME_CHANGE,))
+        self.assertIs(result.iqr_results[self.dates[3]], True)
+        self.assertIs(result.iqr_results[self.dates[4]], False)
+
+    def test_excludes_quotes_with_unusable_volume(self):
+        for volume in (0, None):
+            with self.subTest(volume=volume):
+                quotes = [
+                    replace(self.quote, trading_date=day)
+                    for day in self.dates
+                ]
+
+                # Modificamos únicamente el volumen del miércoles.
+                quotes[2] = replace(quotes[2], volume=volume)
+
+                result = assess_history(
+                    tuple(quotes),
+                    self.calendar,
+                    confirmed_dates=set(self.dates),
+                    as_of=self.dates[-1],
+                )
+
+                wednesday = result.assessments[2]
+
+                self.assertEqual(wednesday.status, QuoteStatus.PENDING_REVIEW)
+
+                # El jueves tampoco dispone de un cierre anterior utilizable.
+                self.assertNotIn(self.dates[2], result.iqr_results)
+                self.assertNotIn(self.dates[3], result.iqr_results)
+                self.assertIn(self.dates[4], result.iqr_results)
+                
