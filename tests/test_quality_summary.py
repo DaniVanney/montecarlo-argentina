@@ -39,3 +39,30 @@ class TestQualitySummary(unittest.TestCase):
         self.assertEqual(summary.valid_sessions, 1)
         self.assertEqual(summary.reasons[QuoteReason.ZERO_VOLUME], 1)
         self.assertEqual(summary.reasons[QuoteReason.REPEATED_CLOSE], 1)
+
+    def test_separates_pending_and_evaluated_changes(self):
+        prices = (100, 100, 102, 108, 109)
+        quotes = tuple(
+            replace(self.quote, trading_date=day, close_price=price)
+            for day, price in zip(self.days, prices, strict=True)
+        )
+        history = assess_history(
+            quotes, self.calendar, confirmed_dates=set(self.days),
+            as_of=self.days[-1], minimum_changes=2,
+        )
+        result = summarize_quality(history, self.calendar, "DEMO-A", self.days[-1])
+        self.assertEqual(result.iqr_pending, 2)
+        self.assertEqual(result.iqr_evaluated, 2)
+        self.assertEqual(result.extreme_changes, 1)
+        self.assertEqual(result.valid_sessions, 5)
+        self.assertIn("Estimación no disponible", result.history_message)
+
+    def test_missing_session_breaks_the_daily_change(self):
+        quotes = tuple(
+            replace(self.quote, trading_date=self.days[i]) for i in (0, 1, 3, 4)
+        )
+        summary = self.summarize(quotes)
+        # Solo se pueden comparar lunes con martes y jueves con viernes.
+        self.assertEqual(summary.iqr_pending, 2)
+        self.assertEqual(summary.iqr_evaluated, 0)
+        self.assertEqual(summary.missing_dates, (self.days[2],))

@@ -20,6 +20,18 @@ class QualitySummary:
     valid_sessions: int
     has_minimum_history: bool
     has_initial_split_history: bool
+    iqr_evaluated: int
+    iqr_pending: int
+    extreme_changes: int
+
+    @property
+    def history_message(self) -> str:
+        """Explica el alcance de los controles de cantidad de datos."""
+        if not self.has_minimum_history:
+            return "Estimación no disponible. Se requieren 140 ruedas válidas."
+        if not self.has_initial_split_history:
+            return "Hay 140 ruedas válidas o más. Se requieren 200 para la división inicial."
+        return "Se cumplen ambos mínimos de historial. Falta evaluar el modelo."
 
 
 def summarize_quality(
@@ -42,16 +54,28 @@ def summarize_quality(
     missing = find_missing_quotes(
         quotes, calendar, instrument_id, start, as_of + timedelta(days=1)
     )
-    expected = sum(start <= day <= as_of for day in calendar.trading_dates)
+    # Para contar una variación, los dos cierres deben estar dentro del período.
+    valid_days = {
+        item.quote.trading_date for item in items if item.status.counts_toward_minimum
+    }
+    days = [day for day in calendar.trading_dates if start <= day <= as_of]
+    results = [
+        history.iqr_results[current]
+        for previous, current in zip(days, days[1:])
+        if previous in valid_days and current in valid_days and current in history.iqr_results
+    ]
 
     return QualitySummary(
         instrument_id=instrument_id,
         as_of=as_of,
-        expected_sessions=expected,
+        expected_sessions=len(days),
         missing_dates=missing,
         statuses=Counter(item.status for item in items),
         reasons=Counter(reason for item in items for reason in item.reasons),
         valid_sessions=history.count_valid_sessions(as_of),
         has_minimum_history=history.has_minimum_history(as_of),
         has_initial_split_history=history.has_initial_split_history(as_of),
+        iqr_evaluated=sum(value is not None for value in results),
+        iqr_pending=results.count(None),
+        extreme_changes=results.count(True),
     )
