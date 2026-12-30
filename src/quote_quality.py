@@ -1,8 +1,14 @@
 from enum import Enum
 from dataclasses import dataclass
+from datetime import date
 
-from src.market_data import DailyQuote
+from src.market_data import (DailyQuote,
+                             check_duplicate_quotes,
+                             check_quote_order,
+                             calculate_price_changes,
+                             find_non_consecutive_changes,)
 from src.trading_calendar import TradingCalendar
+from src.outliers import evaluate_historical_changes
 
 
 class QuoteStatus(Enum):
@@ -138,4 +144,121 @@ def assess_quote(
         quote=quote,
         status=status,
         reasons=tuple(reasons),
+    )
+
+@dataclass(frozen=True)
+class HistoryAssessment:
+    """Conserva la clasificación de las cotizaciones y el resultado del IQR."""
+
+    assessments: tuple[QuoteAssessment, ...]
+
+    # Guardamos por separado las variaciones que todavía no pudimos evaluar.
+    iqr_results: dict[date, bool | None]
+
+def assess_history(
+    quotes: tuple[DailyQuote, ...],
+    calendar: TradingCalendar,
+    *,
+    confirmed_dates: set[date],
+    as_of: date,
+    minimum_changes: int = 30,
+    multiplier: float = 1.5,
+) -> HistoryAssessment:
+    """Clasifica el historial de una acción hasta la fecha indicada."""
+
+    if not isinstance(calendar, TradingCalendar):
+        raise TypeError("Se debe proporcionar un calendario bursátil.")
+
+    if type(as_of) is not date:
+        raise TypeError("La fecha de evaluación debe ser una fecha sin hora.")
+
+    if not isinstance(confirmed_dates, set):
+        raise TypeError("Las fechas confirmadas deben estar en un conjunto.")
+
+    for day in confirmed_dates:
+        if type(day) is not date:
+            raise TypeError("Cada cierre confirmado debe tener una fecha válida.")
+
+    for quote in quotes:
+        if not isinstance(quote, DailyQuote):
+            raise TypeError("Cada registro debe ser una cotización diaria.")
+
+        if quote.instrument_id != quotes[0].instrument_id:
+            raise ValueError("Las cotizaciones deben pertenecer al mismo instrumento.")
+
+        if quote.trading_date > as_of:
+            raise ValueError("El historial contiene una cotización futura.")
+
+    check_duplicate_quotes(quotes)
+    check_quote_order(quotes)
+
+    # Buscamos la rueda anterior según el calendario bursátil.
+    previous_dates = {}
+
+    for position, day in enumerate(calendar.trading_dates):
+        if position > 0:
+            previous_dates[day] = calendar.trading_dates[position - 1]
+
+    usable_quotes = []
+    usable_closes = {}
+    repeated_dates = set()
+
+    for quote in quotes:
+        day = quote.trading_date
+        previous_day = previous_dates.get(day)
+
+        # Solo comparamos con un cierre utilizable de la rueda anterior.
+        if previous_day in usable_closes:
+            if quote.close_price == usable_closes[previous_day]:
+                repeated_dates.add(day)
+
+        # Primero revisamos los datos sin aplicar todavía el IQR.
+        assessment = assess_quote(
+            quote,
+            calendar,
+            close_confirmed=day in confirmed_dates,
+            repeated_close=day in repeated_dates,
+            extreme_change=False,
+        )
+
+        if assessment.status.counts_toward_minimum:
+            usable_quotes.append(quote)
+            usable_closes[day] = quote.close_price
+
+    changes = calculate_price_changes(tuple(usable_quotes))
+
+    # Una variación que abarca varias ruedas no equivale a una variación diaria.
+    non_consecutive = find_non_consecutive_changes(changes, calendar)
+
+    daily_changes = tuple(
+        change for change in changes
+        if change not in non_consecutive
+    )
+
+    iqr_results = evaluate_historical_changes(
+        daily_changes,
+        minimum_changes=minimum_changes,
+        multiplier=multiplier,
+    )
+
+    assessments = []
+
+    # Volvemos a recorrer todas las cotizaciones para conservar también
+    # aquellas que quedaron pendientes de revisión o resultaron inválidas.
+    for quote in quotes:
+        day = quote.trading_date
+
+        assessment = assess_quote(
+            quote,
+            calendar,
+            close_confirmed=day in confirmed_dates,
+            repeated_close=day in repeated_dates,
+            extreme_change=iqr_results.get(day) is True,
+        )
+
+        assessments.append(assessment)
+
+    return HistoryAssessment(
+        assessments=tuple(assessments),
+        iqr_results=iqr_results,
     )
