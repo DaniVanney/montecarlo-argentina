@@ -126,6 +126,28 @@ versión 1.0, del 16 de octubre de 2026.
     La solución mantendrá el requisito de funcionamiento sin
     suscripciones, servidores externos ni servicios pagos.
 
+    ### Estructura inicial de la base de datos
+
+    La base de datos contará inicialmente con siete tablas.
+
+    - catalog_snapshots: conserva las distintas versiones del catálogo
+      de instrumentos y su procedencia.
+    - instruments: registra los instrumentos pertenecientes a cada
+      versión del catálogo.
+    - downloads: conserva la información de cada descarga realizada.
+    - daily_quotes: almacena las cotizaciones diarias originales.
+    - corporate_actions: registra los dividendos y desdoblamientos.
+    - quote_assessments: conserva los resultados de los controles
+      de calidad de cada cotización.
+    - assessment_reasons: registra los motivos de cada clasificación.
+
+    Cada versión del catálogo conservará la información disponible
+    en su fecha de referencia.
+
+    Los cambios posteriores en la composición de los paneles o en
+    los símbolos de los instrumentos no modificarán los registros
+    históricos.
+
   ## Objetivo provisional
 
   Evaluar si al menos el 90 % de los pronósticos publicados y maduros,
@@ -148,8 +170,9 @@ versión 1.0, del 16 de octubre de 2026.
   la cantidad de simulaciones, las semillas, las tolerancias y los
   detalles de ejecución.
 
-  Quedan pendientes el diseño de las tablas de SQLite y el procedimiento
-  de creación y actualización de la base de datos.
+  Quedan pendientes la definición detallada de los campos y
+  restricciones de cada tabla y el procedimiento de creación
+  y actualización de la base de datos.
 
   ## Control de cambios
 
@@ -192,3 +215,14 @@ versión 1.0, del 16 de octubre de 2026.
     La elección permite conservar el historial de datos, realizar
     consultas mediante SQL y mantener la integración con Python
     sin incorporar costos adicionales.
+
+
+    ### Versión 1.5
+
+    Se aprueba la estructura inicial de siete tablas para almacenar
+    el catálogo de instrumentos, las descargas, las cotizaciones,
+    los eventos corporativos y los controles de calidad.
+
+    Se establece la conservación de las distintas versiones del
+    catálogo para poder reconstruir la información disponible
+    en cada momento.
