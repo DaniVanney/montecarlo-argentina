@@ -74,7 +74,6 @@ versión 1.0, del 16 de octubre de 2026.
     y la información disponible sobre la actividad bursátil.
 
     Se establecen cuatro estados posibles:
-
     - Válida. Cumple todos los requisitos establecidos.
     - Válida con observaciones. Presenta alguna particularidad
       que debe registrarse, pero permite utilizar la cotización.
@@ -84,7 +83,6 @@ versión 1.0, del 16 de octubre de 2026.
 
     Para determinar si un instrumento alcanza el mínimo de
     140 ruedas válidas, se aplicarán los siguientes criterios:
-
     - Se contabilizarán las ruedas válidas y las válidas
       con observaciones.
     - Las cotizaciones con volumen cero o desconocido quedarán
@@ -99,7 +97,7 @@ versión 1.0, del 16 de octubre de 2026.
 
     Se conservarán los datos originales y se registrarán los
     motivos de cada clasificación.
-
+    
     Los umbrales numéricos de liquidez se definirán después
     de analizar una muestra más amplia del mercado argentino.
 
@@ -112,13 +110,29 @@ versión 1.0, del 16 de octubre de 2026.
       “Estimación no disponible” junto con el motivo.
     - La primera versión no incluirá comisiones ni rentabilidad neta de impuestos.
 
-    ## Objetivo provisional
+    ### Almacenamiento y trazabilidad
 
-    Evaluar si al menos el 90 % de los pronósticos publicados y maduros,
-    a diez ruedas, tiene un error porcentual absoluto no superior al 5 %.
+    - Se utilizará SQLite como base de datos local principal.
+    - La conexión se realizará mediante la biblioteca sqlite3 de Python.
+    - Cada usuario podrá generar su propia base de datos mediante
+      el código y las instrucciones disponibles en el repositorio.
+    - Los archivos de la base de datos quedarán excluidos de Git.
+    - Se conservarán las cotizaciones originales, los eventos
+      corporativos y los resultados de los controles de calidad.
+    - Cada descarga tendrá registrada su procedencia, fecha y hora.
+    - Las correcciones conservarán una referencia a los registros
+      anteriores y el motivo de la modificación.
 
-    Este objetivo no representa una precisión demostrada ni una garantía.
-    El porcentaje de error se calcula respecto del precio observado.
+    La solución mantendrá el requisito de funcionamiento sin
+    suscripciones, servidores externos ni servicios pagos.
+
+  ## Objetivo provisional
+
+  Evaluar si al menos el 90 % de los pronósticos publicados y maduros,
+  a diez ruedas, tiene un error porcentual absoluto no superior al 5 %.
+
+  Este objetivo no representa una precisión demostrada ni una garantía.
+  El porcentaje de error se calcula respecto del precio observado.
 
   ## Decisiones pendientes
 
@@ -131,8 +145,11 @@ versión 1.0, del 16 de octubre de 2026.
     y las reglas para habilitar o suspender estimaciones.
 
   También deben concretarse el calendario, los criterios de liquidez,
-  la cantidad de simulaciones, las semillas, las tolerancias y los detalles
-  de ejecución y almacenamiento. No tienen valores aprobados por omisión.
+  la cantidad de simulaciones, las semillas, las tolerancias y los
+  detalles de ejecución.
+
+  Quedan pendientes el diseño de las tablas de SQLite y el procedimiento
+  de creación y actualización de la base de datos.
 
   ## Control de cambios
 
@@ -167,3 +184,11 @@ versión 1.0, del 16 de octubre de 2026.
     Los límites estadísticos se calcularán utilizando únicamente
     información anterior a la fecha evaluada, evitando que las
     observaciones futuras influyan en los resultados históricos.
+
+    ### Versión 1.4
+
+    Se aprueba SQLite como sistema de almacenamiento local.
+
+    La elección permite conservar el historial de datos, realizar
+    consultas mediante SQL y mantener la integración con Python
+    sin incorporar costos adicionales.
