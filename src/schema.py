@@ -95,3 +95,25 @@ def create_daily_quotes_table(connection: sqlite3.Connection) -> None:
         ) STRICT
         """
     )
+
+def create_corporate_actions_table(connection: sqlite3.Connection) -> None:
+    """Crea la tabla de dividendos y desdoblamientos"""
+    #Una acción puede registrar ambos eventos en la misma fecha
+    connection.execute(
+        """
+        CREATE TABLE IF NOT EXISTS corporate_actions(
+            action_id INTEGER PRIMARY KEY,
+            download_id INTEGER NOT NULL,
+            event_date TEXT NOT NULL,
+
+            dividend REAL CHECK (dividend > 0),
+            split_ratio REAL CHECK (split_ratio > 0),
+
+            CHECK(dividend IS NOT NULL OR split_ratio IS NOT NULL),
+
+            UNIQUE(download_id, event_date),
+
+            FOREIGN KEY(download_id) REFERENCES downloads(download_id)
+        ) STRICT
+        """
+    )

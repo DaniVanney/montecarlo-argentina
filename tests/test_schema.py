@@ -7,6 +7,7 @@ from src.database import connect_database
 from src.schema import create_catalog_snapshots_table, create_instruments_table
 from src.schema import create_downloads_table
 from src.schema import create_daily_quotes_table
+from src.schema import create_corporate_actions_table
 
 class TestCatalogSnapshotsTable(unittest.TestCase):
     """Comprueba la creación de la tabla de versiones del catálogo."""
@@ -224,4 +225,57 @@ class TestDailyQuotesTable(DownloadTestCase):
                     self.connection.execute(
                         self.insert_quote,
                         (self.download_id, "2026-10-19", *prices, 1000),
+                    )
+
+class TestCorporateActionsTable(DownloadTestCase):
+    """ Comprueba el almacenamiento de dividendos y desdoblamientos"""
+
+    def setUp(self):
+        super().setUp()
+        create_corporate_actions_table(self.connection)
+
+        result = self.connection.execute(
+            self.insert_download,
+            ("2026-10-21T18:00:00-03:00", "success", None)
+        )
+        self.download_id = result.lastrowid
+
+        self.insert_event = """
+            INSERT INTO corporate_actions(
+                download_id, event_date, dividend, split_ratio
+            ) VALUES(?,?,?,?)
+        """
+
+    def test_preserves_corporate_actions(self):
+        #Una misma fecha puede tener un dividendo y un desdoblamiento
+        self.connection.executemany(
+            self.insert_event,
+            (
+                (self.download_id, "2026-10-15", 93.38, None),
+                (self.download_id, "2026-10-19", None, 2.0),
+                (self.download_id, "2026-10-20", 15.50, 0.5),
+            ),
+        )
+
+        result = self.connection.execute(
+            "SELECT dividend, split_ratio FROM corporate_actions ORDER BY event_date"
+        ).fetchall()
+
+        self.assertEqual(result, [(93.38, None), (None, 2.0), (15.50, 0.5)])
+
+    def test_rejects_invalid_events(self):
+        invalid_events =(
+            (None, None),
+            (0, None),
+            (-10, None),
+            (None, 0),
+            (None, -2),
+        )
+
+        for dividend, split_ratio in invalid_events:
+            with self.subTest(dividend, split_ratio = split_ratio):
+                with self.assertRaises(sqlite3.IntegrityError):
+                    self.connection.execute(
+                        self.insert_event,
+                        (self.download_id, "2026-10-19", dividend, split_ratio),
                     )
