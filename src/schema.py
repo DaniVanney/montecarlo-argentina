@@ -117,3 +117,36 @@ def create_corporate_actions_table(connection: sqlite3.Connection) -> None:
         ) STRICT
         """
     )
+
+def create_quote_assessments_table(connection: sqlite3.Connection) -> None:
+    """Crea la tabla de evaluaciones de calidad para las cotizaciones"""
+
+    #Una cotización puede revisarse nuevamente si recibimos información adicional
+    connection.execute(
+        """
+        CREATE TABLE IF NOT EXISTS quote_assessments(
+            assessment_id INTEGER PRIMARY KEY,
+            quote_id INTEGER NOT NULL,
+
+            status TEXT NOT NULL CHECK(
+                status IN ('valid',
+                            'valid_with_notes',
+                            'pending_review',
+                            'invalid'
+                )
+            ),
+            iqr_result TEXT NOT NULL CHECK(
+                iqr_result IN(
+                    'normal',
+                    'extreme',
+                    'insufficient_history',
+                    'not_applicable'
+                )
+            ),
+            as_of TEXT NOT NULL,
+            assessed_at TEXT NOT NULL,
+
+            FOREIGN KEY (quote_id) REFERENCES daily_quotes(quote_id)
+        ) STRICT
+        """
+    )

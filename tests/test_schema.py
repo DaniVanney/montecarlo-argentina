@@ -8,6 +8,7 @@ from src.schema import create_catalog_snapshots_table, create_instruments_table
 from src.schema import create_downloads_table
 from src.schema import create_daily_quotes_table
 from src.schema import create_corporate_actions_table
+from src.schema import create_quote_assessments_table
 
 class TestCatalogSnapshotsTable(unittest.TestCase):
     """Comprueba la creación de la tabla de versiones del catálogo."""
@@ -278,4 +279,66 @@ class TestCorporateActionsTable(DownloadTestCase):
                     self.connection.execute(
                         self.insert_event,
                         (self.download_id, "2026-10-19", dividend, split_ratio),
+                    )
+
+class TestQuoteAssessmentsTable(DownloadTestCase):
+    """Comprueba el almacenamiento de las evaluaciones de calidad"""
+
+    def setUp(self):
+        super().setUp()
+        create_daily_quotes_table(self.connection)
+        create_quote_assessments_table(self.connection)
+
+        download = self.connection.execute(
+            self.insert_download,
+            ("2026-10-21T18:00:00-03:00", "success", None),
+        )
+
+        #Necesitamos una cotización para registrar sus evaluaciones
+        quote = self.connection.execute(
+            """
+            INSERT INTO daily_quotes(
+                download_id, trading_date, currency, open_price, high_price, low_price, close_price, volume
+            ) VALUES(?, '2026-10-20', 'ARS', 100, 110, 95, 105, 1000)
+            """,
+            (download.lastrowid,),
+        )
+        self.quote_id = quote.lastrowid
+
+        self.insert_assessment = """
+            INSERT INTO quote_assessments(
+                quote_id, status, iqr_result, as_of, assessed_at
+            ) VALUES (?,?,?, '2026-10-21', ?)
+        """
+
+    def test_preserves_previous_assessments(self):
+        #Conservamos la evaluación inicial aunque después confirmemos el cierre.
+        self.connection.executemany(
+            self.insert_assessment,
+            (
+                (self.quote_id, "pending_review", "not_applicable", "2026-10-21T18:05:00-03:00"),
+                (self.quote_id, "valid", "insufficient_history", "2026-10-21T18:30:00-03:00"),
+            ),
+        )
+        result = self.connection.execute(
+            "SELECT status, iqr_result FROM quote_assessments ORDER BY assessed_at"
+        ).fetchall()
+
+        self.assertEqual(result, [
+            ("pending_review", "not_applicable"),
+            ("valid", "insufficient_history"),
+        ])
+
+    def test_rejects_unknown_assessment_values(self):
+        invalid_cases = (
+            ("unknown", "normal"),
+            ("valid", "unknown"),
+        )
+
+        for status, iqr_result in invalid_cases:
+            with self.subTest(status = status, iqr_result= iqr_result):
+                with self.assertRaises(sqlite3.IntegrityError):
+                    self.connection.execute(
+                        self.insert_assessment,
+                        (self.quote_id, status, iqr_result, "2026-10-21T18:05:00-03:00"),
                     )
