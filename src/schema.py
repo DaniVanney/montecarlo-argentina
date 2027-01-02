@@ -66,3 +66,32 @@ def create_downloads_table(connection: sqlite3.Connection) -> None:
         )
         """
     )
+
+def create_daily_quotes_table(connection: sqlite3.Connection) -> None:
+    """Crea las cotizaciones diarias"""
+    #Conservamos los precios originales de cada descarga
+    connection.execute(
+        """
+        CREATE TABLE IF NOT EXISTS daily_quotes(
+            quote_id INTEGER PRIMARY KEY,
+            download_id INTEGER NOT NULL,
+            trading_date TEXT NOT NULL,
+            currency TEXT NOT NULL CHECK (currency = 'ARS'),
+
+            open_price REAL NOT NULL CHECK (open_price > 0),
+            high_price REAL NOT NULL CHECK(high_price > 0),
+            low_price REAL NOT NULL CHECK(low_price > 0),
+            close_price REAL NOT NULL CHECK(close_price > 0),
+
+            volume INTEGER CHECK(volume >= 0),
+
+            CHECK(low_price <= high_price),
+            CHECK(open_price BETWEEN low_price AND high_price),
+            CHECK(close_price BETWEEN low_price AND high_price),
+
+            UNIQUE(download_id, trading_date),
+
+            FOREIGN KEY(download_id) REFERENCES downloads(download_id)
+        ) STRICT
+        """
+    )

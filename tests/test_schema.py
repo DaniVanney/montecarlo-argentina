@@ -6,6 +6,7 @@ from tempfile import TemporaryDirectory
 from src.database import connect_database
 from src.schema import create_catalog_snapshots_table, create_instruments_table
 from src.schema import create_downloads_table
+from src.schema import create_daily_quotes_table
 
 class TestCatalogSnapshotsTable(unittest.TestCase):
     """Comprueba la creación de la tabla de versiones del catálogo."""
@@ -101,8 +102,8 @@ class TestInstrumentsTable(unittest.TestCase):
         with self.assertRaises(sqlite3.IntegrityError):
             self.connection.execute(self.insert_instrument, (1,))
 
-class TestDownloadsTable(unittest.TestCase):
-    """Comprueba el registro de las descargas de cotizaciones"""
+class DownloadTestCase(unittest.TestCase):
+    """Prepara un catálogo y un instrumento para las pruebas de almacenamiento."""
     def setUp(self):
         directory = self.enterContext(TemporaryDirectory())
         path = Path(directory) / "test.db"
@@ -136,6 +137,10 @@ class TestDownloadsTable(unittest.TestCase):
             ) VALUES (1, 'DEMO-A', 'yfinance', '2026-10-01', '2026-10-21', ?,?,?)
         """
 
+class TestDownloadsTable(DownloadTestCase):
+    """Comprueba el registro de las descargas de cotizaciones."""
+
+
     def test_preserves_download_attempts(self):
         #El segundo intento tiene éxito y conservamos el fallo anterior
         self.connection.executemany(
@@ -166,4 +171,57 @@ class TestDownloadsTable(unittest.TestCase):
                 with self.assertRaises(sqlite3.IntegrityError):
                     self.connection.execute(
                         self.insert_download, ("2026-10-21T18:00:00-03:00", status, message),
+                    )
+
+class TestDailyQuotesTable(DownloadTestCase):
+    """Comprueba el almacenamiento de las cotizaciones diarias"""
+    def setUp(self):
+        #Reutilizamos el catálogo y el instrumento de las pruebas anterioes
+        super().setUp()
+        create_daily_quotes_table(self.connection)
+
+        result = self.connection.execute(
+            self.insert_download,
+            ("2026-10-21T18:00:00-03:00", "success", None),
+        )
+        self.download_id = result.lastrowid
+
+        self.insert_quote = """
+            INSERT INTO daily_quotes(
+                download_id, trading_date, currency, open_price, high_price,
+                low_price, close_price, volume
+            ) VALUES (?,?, 'ARS', ?,?,?,?,?)
+            
+        """
+        
+
+    def test_preserves_daily_quotes(self):
+        #Un volumen desconocido debe distinguirse de un volumen igual a cero
+        self.connection.executemany(
+            self.insert_quote,(
+                (self.download_id, "2026-10-19", 100, 110, 95, 105, 0),
+                (self.download_id, "2026-10-20", 105, 115, 100, 110, None),
+            ),
+        )
+
+        result = self.connection.execute(
+            "SELECT close_price, volume FROM daily_quotes ORDER BY trading_date"
+        ).fetchall()
+
+        self.assertEqual(result, [(105.0, 0), (110.0, None)])
+
+    def test_rejects_invalid_prices(self):
+        invalid_prices = (
+            (120, 110, 95, 105), #Apertura superior al máximo
+            (100, 110, 95, 90), #Cierre inferior al mínimo
+            (100, 90, 110, 105), #Mínimo superior al máximo
+            (100, 110, 0, 105), #Precio mínimo igual a cero
+        )
+
+        for prices in invalid_prices:
+            with self.subTest(prices=prices):
+                with self.assertRaises(sqlite3.IntegrityError):
+                    self.connection.execute(
+                        self.insert_quote,
+                        (self.download_id, "2026-10-19", *prices, 1000),
                     )
